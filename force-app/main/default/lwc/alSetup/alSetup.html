@@ -1,0 +1,76 @@
+<template>
+    <lightning-card title="AutomationLens Setup" icon-name="standard:setup_assistant_step">
+        <lightning-button slot="actions" label="Refresh" icon-name="utility:refresh" onclick={load} disabled={busy}></lightning-button>
+        <div class="slds-p-horizontal_medium slds-p-bottom_medium">
+            <p class="slds-text-color_weak slds-m-bottom_medium">
+                AutomationLens reads flows, validation rules and other metadata through the Tooling API.
+                The Named Credential and External Credential come with the package; this page points them at this org.
+                You only create one External Client App.
+            </p>
+
+            <template lwc:if={state}>
+                <template lwc:if={state.message}>
+                    <div class="slds-box slds-theme_warning slds-m-bottom_medium">{state.message}</div>
+                </template>
+
+                <ul class="slds-m-bottom_medium">
+                    <template for:each={checklist} for:item="item">
+                        <li key={item.label} class="slds-m-bottom_xx-small">
+                            <lightning-icon icon-name={item.icon} variant={item.variant} size="x-small" class="slds-m-right_x-small"></lightning-icon>
+                            {item.label}
+                        </li>
+                    </template>
+                </ul>
+
+                <div class="step-title slds-m-bottom_x-small">Step 1 - Create the External Client App</div>
+                <ol class="slds-list_ordered slds-m-bottom_small">
+                    <li>Setup &gt; <b>External Client App Manager</b> &gt; <b>New External Client App</b>.</li>
+                    <li>Name: <b>AutomationLens</b>. Contact email: yours. Distribution State: <b>Local</b>.</li>
+                    <li>Under <b>API (Enable OAuth Settings)</b> check <b>Enable OAuth</b> and paste this Callback URL (required, not used):</li>
+                </ol>
+                <div class="slds-box slds-box_x-small slds-m-bottom_small value-row">
+                    <code>{state.callbackUrl}</code>
+                    <lightning-button-icon icon-name="utility:copy_to_clipboard" alternative-text="Copy"
+                        data-value={state.callbackUrl} onclick={handleCopy}></lightning-button-icon>
+                </div>
+                <ol class="slds-list_ordered slds-m-bottom_medium" start="4">
+                    <li>OAuth Scopes: add <b>Manage user data via APIs (api)</b>.</li>
+                    <li>Flow Enablement: check <b>Enable Client Credentials Flow</b>. Click <b>Create</b>.</li>
+                    <li><b>Policies</b> tab &gt; Edit &gt; OAuth Policies: check <b>Enable Client Credentials Flow</b> and set <b>Run As</b> to an admin user. Save.</li>
+                    <li><b>Settings</b> tab &gt; OAuth Settings &gt; <b>Consumer Key and Secret</b>. Copy both.</li>
+                </ol>
+
+                <div class="step-title slds-m-bottom_x-small">Step 2 - Paste the key and secret, then connect</div>
+                <div class="slds-grid slds-gutters slds-wrap slds-m-bottom_small">
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
+                        <lightning-input label="Consumer Key" value={clientId} onchange={handleKey}
+                            placeholder={keyPlaceholder}></lightning-input>
+                    </div>
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
+                        <lightning-input type="password" label="Consumer Secret" value={clientSecret} onchange={handleSecret}
+                            placeholder={keyPlaceholder}></lightning-input>
+                    </div>
+                </div>
+                <lightning-button variant="brand" label="Connect" onclick={handleConnect} disabled={busy}></lightning-button>
+                <lightning-button class="slds-m-left_x-small" label="Test connection" onclick={handleTest} disabled={busy}></lightning-button>
+                <template lwc:if={busy}>
+                    <lightning-spinner alternative-text="Working" size="small"></lightning-spinner>
+                </template>
+
+                <template lwc:if={hasResults}>
+                    <ul class="slds-m-top_medium">
+                        <template for:each={results} for:item="result">
+                            <li key={result.key} class={result.boxClass}>
+                                <p><b>{result.step}</b>: {result.detail}</p>
+                                <template lwc:if={result.advice}>
+                                    <p class="slds-m-top_xx-small">{result.advice}</p>
+                                </template>
+                            </li>
+                        </template>
+                    </ul>
+                </template>
+            </template>
+            <div class="copy-host" lwc:dom="manual"></div>
+        </div>
+    </lightning-card>
+</template>

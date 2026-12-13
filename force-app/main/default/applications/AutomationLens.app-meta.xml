@@ -9,5 +9,6 @@
     <label>AutomationLens</label>
     <navType>Standard</navType>
     <tabs>AutomationLens</tabs>
+    <tabs>AutomationLens_Setup</tabs>
     <uiType>Lightning</uiType>
 </CustomApplication>

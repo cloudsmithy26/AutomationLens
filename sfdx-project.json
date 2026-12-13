@@ -3,6 +3,10 @@
     {
       "path": "force-app",
       "default": true
+    },
+    {
+      "path": "seed",
+      "default": false
     }
   ],
   "name": "AutomationLens",

@@ -1,27 +1,22 @@
 <template>
     <template lwc:if={showWarning}>
         <div class="slds-box slds-theme_warning slds-m-bottom_small">
-            <div class="slds-grid slds-grid_align-spread">
+            <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center">
                 <h2 class="slds-text-heading_small">
                     <lightning-icon icon-name="utility:warning" size="x-small" class="slds-m-right_x-small"></lightning-icon>
                     Setup needed: AutomationLens cannot reach the Tooling API
                 </h2>
-                <lightning-button label="Check again" onclick={check} disabled={checking}></lightning-button>
+                <div>
+                    <lightning-button variant="brand" label="Open setup" onclick={openSetup}></lightning-button>
+                    <lightning-button class="slds-m-left_x-small" label="Check again" onclick={check} disabled={checking}></lightning-button>
+                </div>
             </div>
-            <p class="slds-m-top_x-small">{status.message}</p>
             <p class="slds-m-top_x-small">
-                Flows, validation rules, workflow rules and roll-ups are read through the Named Credential
-                <strong>{status.namedCredential}</strong>, which must point to {status.orgUrl}. Apex triggers, duplicate rules and
+                Flows, validation rules, workflow rules and roll-ups need the {status.namedCredential} Named Credential.
+                An admin connects it once on the AutomationLens Setup tab. Apex triggers, duplicate rules and
                 assignment rules still scan without it.
             </p>
-            <ol class="slds-list_ordered slds-m-top_x-small">
-                <li>Create an External Client App (or connected app) with OAuth scopes api and refresh_token, offline_access.</li>
-                <li>Create a Salesforce Auth Provider using its consumer key and secret, and add the Auth Provider callback URL to the app.</li>
-                <li>Create an External Credential (OAuth 2.0, Browser Flow) with a Named Principal using that Auth Provider.</li>
-                <li>Create the Named Credential {status.namedCredential} with URL {status.orgUrl} and that External Credential.</li>
-                <li>Give the AutomationLens permission sets access to the principal, then authenticate it from the External Credential page.</li>
-            </ol>
-            <p class="slds-m-top_x-small">The README has the full steps.</p>
+            <p class="slds-m-top_x-small slds-text-body_small">{status.message}</p>
         </div>
     </template>
 </template>

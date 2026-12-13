@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Require_Close_Reason</fullName>
+    <active>true</active>
+    <description>SAMPLE for AutomationLens. Reads StageName and Description, which later automations change.</description>
+    <errorConditionFormula>AND(ISPICKVAL(StageName, &quot;Closed Lost&quot;), ISBLANK(Description))</errorConditionFormula>
+    <errorDisplayField>Description</errorDisplayField>
+    <errorMessage>Enter the reason the opportunity was lost in Description.</errorMessage>
+</ValidationRule>
