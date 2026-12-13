@@ -1,0 +1,79 @@
+<template>
+    <div class="slds-p-around_small">
+        <div class="slds-grid slds-gutters_small slds-grid_vertical-align-end slds-m-bottom_small">
+            <div class="slds-col slds-size_1-of-2">
+                <lightning-input
+                    type="search"
+                    label="Field"
+                    placeholder="StageName, Probability, Amount..."
+                    value={searchTerm}
+                    onchange={handleSearch}
+                ></lightning-input>
+            </div>
+            <div class="slds-col">
+                <lightning-input type="toggle" label="Writes only" checked={writesOnly} onchange={handleWritesOnly} message-toggle-active="" message-toggle-inactive=""></lightning-input>
+            </div>
+        </div>
+
+        <template lwc:if={hasWrittenFields}>
+            <div class="slds-m-bottom_medium">
+                <p class="slds-text-title slds-m-bottom_xx-small">Fields written by automation ({writtenFieldCount})</p>
+                <template for:each={writtenFields} for:item="f">
+                    <lightning-badge key={f.name} label={f.name} class={f.cls} data-field={f.name} onclick={pickField}></lightning-badge>
+                </template>
+            </div>
+        </template>
+
+        <template lwc:if={error}>
+            <div class="slds-text-color_error">{error}</div>
+        </template>
+
+        <template lwc:if={showPrompt}>
+            <div class="slds-p-around_large slds-text-align_center slds-text-color_weak">Type a field name or pick one above to see every automation that reads or writes it, in execution order.</div>
+        </template>
+
+        <template lwc:if={noResults}>
+            <div class="slds-p-around_large slds-text-align_center slds-text-color_weak">No automation reads or writes a field matching "{searchTerm}".</div>
+        </template>
+
+        <template for:each={groups} for:item="g">
+            <section key={g.key} class="slds-m-bottom_medium">
+                <h3 class="slds-text-heading_small slds-m-bottom_x-small">
+                    {g.key}
+                    <span class="slds-text-body_small slds-text-color_weak slds-m-left_x-small">{g.summary}</span>
+                </h3>
+                <table class="slds-table slds-table_bordered slds-table_cell-buffer slds-table_striped">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Automation</th>
+                            <th>Phase</th>
+                            <th>Access</th>
+                            <th>Value</th>
+                            <th>Where</th>
+                            <th>Events</th>
+                            <th>Confidence</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template for:each={g.rows} for:item="r">
+                            <tr key={r.id} class={r.rowClass}>
+                                <td>{r.step}</td>
+                                <td>
+                                    <a href="#" data-id={r.automationId} data-events={r.events} onclick={jump}>{r.automationLabel}</a>
+                                    <div class="slds-text-body_small slds-text-color_weak">{r.automationType}</div>
+                                </td>
+                                <td>{r.phase}</td>
+                                <td><span class={r.accessClass}>{r.access}</span></td>
+                                <td class="code">{r.value}</td>
+                                <td>{r.source}</td>
+                                <td>{r.eventsText}</td>
+                                <td>{r.confidence}<template lwc:if={r.unknown}> · unknown field</template></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </section>
+        </template>
+    </div>
+</template>

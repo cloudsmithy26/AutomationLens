@@ -8,5 +8,5 @@
   "name": "AutomationLens",
   "namespace": "",
   "sfdcLoginUrl": "https://login.salesforce.com",
-  "sourceApiVersion": "50.0"
+  "sourceApiVersion": "64.0"
 }

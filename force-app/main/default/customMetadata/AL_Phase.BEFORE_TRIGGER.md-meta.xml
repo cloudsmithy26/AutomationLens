@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Apex before triggers</label>
+    <protected>false</protected>
+    <values>
+        <field>Phase_Code__c</field>
+        <value xsi:type="xsd:string">BEFORE_TRIGGER</value>
+    </values>
+    <values>
+        <field>Sequence__c</field>
+        <value xsi:type="xsd:double">20</value>
+    </values>
+    <values>
+        <field>Events__c</field>
+        <value xsi:type="xsd:string">Insert;Update;Delete</value>
+    </values>
+    <values>
+        <field>Notes__c</field>
+        <value xsi:type="xsd:string">Changes to Trigger.new are saved without extra DML.</value>
+    </values>
+</CustomMetadata>

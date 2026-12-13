@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Primary_Automation__c</fullName>
+    <label>Primary Automation</label>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <referenceTo>AL_Automation__c</referenceTo>
+    <relationshipLabel>Primary Findings</relationshipLabel>
+    <relationshipName>Primary_Findings</relationshipName>
+    <required>false</required>
+    <type>Lookup</type>
+</CustomField>

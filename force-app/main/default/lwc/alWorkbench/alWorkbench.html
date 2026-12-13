@@ -1,0 +1,95 @@
+<template>
+    <div class="slds-card slds-p-around_medium workbench">
+        <div class="slds-page-header slds-page-header_object-home slds-m-bottom_small">
+            <div class="slds-page-header__row">
+                <div class="slds-page-header__col-title">
+                    <div class="slds-media">
+                        <div class="slds-media__figure">
+                            <lightning-icon icon-name="standard:process" size="medium"></lightning-icon>
+                        </div>
+                        <div class="slds-media__body">
+                            <template lwc:if={scanId}>
+                                <nav aria-label="Breadcrumbs">
+                                    <ol class="slds-breadcrumb slds-list_horizontal">
+                                        <li class="slds-breadcrumb__item">
+                                            <a href="#" onclick={handleBack}>All scans</a>
+                                        </li>
+                                        <li class="slds-breadcrumb__item">{scan.objectApiName}</li>
+                                    </ol>
+                                </nav>
+                                <h1 class="slds-page-header__title">{scan.objectApiName} · {scan.name}</h1>
+                                <p class="slds-text-body_small slds-text-color_weak">
+                                    {scan.status} · events {scanEvents} · {automationCount} automations · {openFindingCount} open findings
+                                </p>
+                            </template>
+                            <template lwc:else>
+                                <h1 class="slds-page-header__title">AutomationLens</h1>
+                                <p class="slds-text-body_small slds-text-color_weak">
+                                    What runs when a record is saved, in what order, and which fields each step reads and writes.
+                                </p>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+                <template lwc:if={scanId}>
+                    <div class="slds-page-header__col-actions">
+                        <lightning-button-group>
+                            <lightning-button label="Rescan" icon-name="utility:refresh" onclick={handleRescan} disabled={scanRunning}></lightning-button>
+                            <lightning-button label="Dossier (Markdown)" icon-name="utility:download" onclick={handleMarkdown} disabled={scanRunning}></lightning-button>
+                            <lightning-button label="Dossier (PDF)" icon-name="utility:file" onclick={handlePdf} disabled={scanRunning}></lightning-button>
+                        </lightning-button-group>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <c-al-setup-check></c-al-setup-check>
+
+        <template lwc:if={progress}>
+            <div class="slds-box slds-theme_shade slds-m-bottom_small">
+                <div class="slds-grid slds-grid_align-spread slds-m-bottom_x-small">
+                    <span><strong>{progress.objectLabel}</strong> {progress.stage}: {progress.message}</span>
+                    <span>{progress.processed} / {progress.total}</span>
+                </div>
+                <lightning-progress-bar value={progress.percent} size="medium"></lightning-progress-bar>
+            </div>
+        </template>
+
+        <template lwc:if={scanId}>
+            <template lwc:if={scan.errorMessage}>
+                <div class="slds-notify slds-notify_alert slds-alert_error slds-m-bottom_small" role="alert">
+                    <span class="slds-assistive-text">error</span>
+                    <p class="pre">Scan failed: {scan.errorMessage}</p>
+                </div>
+            </template>
+            <template lwc:if={scan.warnings}>
+                <details class="slds-box slds-box_x-small slds-theme_warning slds-m-bottom_small">
+                    <summary>Collector warnings</summary>
+                    <p class="pre slds-m-top_x-small">{scan.warnings}</p>
+                </details>
+            </template>
+            <template lwc:if={scanRunning}>
+                <div class="slds-p-around_large slds-align_absolute-center">
+                    <lightning-spinner alternative-text="Scanning" size="small"></lightning-spinner>
+                    <p class="slds-m-top_large">Scan in progress ({scan.status}). Results appear when it completes.</p>
+                </div>
+            </template>
+            <template lwc:else>
+                <lightning-tabset active-tab-value={activeTab}>
+                    <lightning-tab label="Timeline" value="timeline" onactive={handleTabActive}>
+                        <c-al-timeline scan-id={scanId} scan-events={scan.events} highlight-id={highlightId}></c-al-timeline>
+                    </lightning-tab>
+                    <lightning-tab label="Field write map" value="fieldmap" onactive={handleTabActive}>
+                        <c-al-field-map scan-id={scanId} onjumptoautomation={handleJump}></c-al-field-map>
+                    </lightning-tab>
+                    <lightning-tab label={findingsLabel} value="findings" onactive={handleTabActive}>
+                        <c-al-findings scan-id={scanId} onjumptoautomation={handleJump} onfindingschanged={handleFindingsChanged}></c-al-findings>
+                    </lightning-tab>
+                </lightning-tabset>
+            </template>
+        </template>
+        <template lwc:else>
+            <c-al-scan-list onselectscan={handleSelectScan} onscanstarted={handleScanStarted}></c-al-scan-list>
+        </template>
+    </div>
+</template>

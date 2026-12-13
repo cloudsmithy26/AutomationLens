@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <deploymentStatus>Deployed</deploymentStatus>
+    <description>Progress of a running AutomationLens scan, shown by the workbench through empApi.</description>
+    <eventType>HighVolume</eventType>
+    <label>AL Scan Progress</label>
+    <pluralLabel>AL Scan Progress Events</pluralLabel>
+    <publishBehavior>PublishImmediately</publishBehavior>
+</CustomObject>

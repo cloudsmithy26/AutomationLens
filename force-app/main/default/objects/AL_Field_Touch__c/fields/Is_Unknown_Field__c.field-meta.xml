@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Is_Unknown_Field__c</fullName>
+    <description>Field name not found in the schema (typo, dead code or deleted field).</description>
+    <label>Is Unknown Field</label>
+    <defaultValue>false</defaultValue>
+    <type>Checkbox</type>
+</CustomField>

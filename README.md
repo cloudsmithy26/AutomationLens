@@ -363,3 +363,51 @@ Open questions
 [ ] Which Apex trigger frameworks do your client orgs use most (fflib, Kevin O'Hara's TriggerHandler, custom)? Those patterns go into AL_Apex_Pattern__mdt first.
 [ ] Is the PDF dossier needed in v1, or is Markdown enough for handovers?
 [ ] Should the timeline show the full order-of-execution phases even when a phase has no automations, as a teaching aid?
+
+Getting started (v1 build)
+==========================
+
+Deploy
+------
+    sf project deploy start --source-dir force-app --target-org AutomationLens --test-level RunLocalTests
+    sf org assign permset --name AutomationLens_Admin --target-org AutomationLens
+
+Assign the permission set even to System Administrators. Every query on AL objects runs WITH USER_MODE, and a deploy does not grant field access to profiles, so without it the app fails with "No such column".
+
+- AutomationLens_User: read everything, run scans, acknowledge or ignore findings.
+- AutomationLens_Admin: also deletes scans. Editing the custom metadata (phases, rules, Apex patterns, settings) needs Customize Application.
+
+Open the AutomationLens app from the App Launcher.
+
+Named Credential AL_Self (Tooling API callouts)
+-----------------------------------------------
+Flows, Process Builder, validation rules, workflow rules and roll-up summaries are read through the Tooling API. Apex triggers, duplicate rules and assignment rules use SOQL and scan without this setup. The workbench shows a setup banner until the callout works.
+
+1. Setup > External Client App Manager (or App Manager for a connected app): create an app with OAuth enabled, scopes "Manage user data via APIs (api)" and "Perform requests at any time (refresh_token, offline_access)". Use a temporary callback URL for now.
+2. Setup > Auth. Providers > New, type Salesforce. Enter the app's consumer key and secret, set Default Scopes to "api refresh_token". Save, then copy the Callback URL into the app's callback URL.
+3. Setup > Named Credentials > External Credentials > New: label AL Self, authentication protocol OAuth 2.0, flow type Browser Flow, scope "api refresh_token", identity provider = the Auth Provider. Add a principal: Named Principal, for example AL_Self_Principal.
+4. Setup > Named Credentials > New: name AL_Self, URL = the org's My Domain URL (https://<domain>.my.salesforce.com), External Credential = AL Self. Keep "Generate Authorization Header" checked.
+5. Edit AutomationLens_User and AutomationLens_Admin: External Credential Principal Access > add AL_Self_Principal.
+6. Back on the External Credential, use Actions > Authenticate on the principal and log in.
+7. In the workbench, choose "Check again" on the setup banner.
+
+To use a different Named Credential name or Tooling API version, change AL_Setting__mdt records Named_Credential and Tooling_Api_Version.
+
+How the build maps to this spec
+-------------------------------
+- Collectors (AL_Collector): AL_FlowCollector (flows and Process Builder), AL_ApexTriggerCollector, AL_ValidationRuleCollector, AL_WorkflowRuleCollector, AL_DuplicateRuleCollector, AL_AssignmentRuleCollector, AL_RollupCollector. They are registered in AL_Setting__mdt.Collectors, so a new type is one class plus one edit to that setting.
+- Pipeline: AL_ScanService starts a chain of AL_ScanJob Queueables (start, collect, parse in batches of Batch_Size, analyze). AL_ScanFinalizer marks a scan Failed when a job hits an uncatchable limit. Progress goes out on AL_Scan_Progress__e, and the workbench also polls as a fallback.
+- Rules: AL_RuleFieldOverwrite, AL_RuleVrAfterWrite, AL_RuleCascadeLoop, AL_RuleMixedEntry, AL_RuleNoEntryCriteria, AL_RuleLegacyAutomation. Each is switched in AL_Finding_Rule__mdt.Apex_Class__c and Active__c.
+- UI: alWorkbench (tab) hosting alScanList, alTimeline, alFieldMap, alFindings and alSetupCheck. The dossier is AL_DossierController (Markdown) and the AL_DossierPdf page (PDF).
+
+Decisions taken where the spec was open or the platform differed:
+- No namespace yet (sfdx-project.json namespace is blank).
+- FlowDefinitionView, ApexTrigger, ApexClass, DuplicateRule, AssignmentRule and FieldDefinition are read with SOQL instead of Tooling, which saves callouts.
+- Apex variable types come from declarations in the source (AL_Apex_Pattern__mdt VAR_TYPE patterns), not from SymbolTable, so no callout is needed per class.
+- A trigger with before and after events becomes two automation rows, one per phase. Field writes go on the before row and DML on the after row.
+- Each async or scheduled path of a flow is its own row, in phase ASYNC_PATHS.
+- Extra fields beyond the spec: AL_Scan__c.Items_Total__c, Items_Processed__c and Warnings__c; AL_Automation__c.Parse_Notes__c; AL_Field_Touch__c.Is_Unknown_Field__c; AL_Finding__c.Event__c; the Outbound Message value on AL_Object_Action__c.Action__c.
+- LEGACY_AUTOMATION raises one summary finding per scan. FIELD_OVERWRITE raises one finding per consecutive pair of writers and field.
+- The timeline has a "Show empty phases" toggle, off by default.
+
+Not built yet: the seed conflict org (config/conflict-org.json plus a metadata pack) and the CI pipeline with Code Analyzer.

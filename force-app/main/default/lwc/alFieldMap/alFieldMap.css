@@ -1,0 +1,14 @@
+.chip {
+    cursor: pointer;
+}
+
+.code {
+    font-family: Consolas, Menlo, monospace;
+    font-size: 0.75rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.inactive {
+    opacity: 0.6;
+}
