@@ -168,7 +168,7 @@ export default class AlScanList extends LightningElement {
     async handleStart() {
         this.starting = true;
         try {
-            const scanId = await startScan({ objectApiName: this.selectedObject, events: this.selectedEvents });
+            const scanId = await startScan({ objectApiName: this.selectedObject, listEvents: this.selectedEvents });
             this.showNew = false;
             this.dispatchEvent(new CustomEvent('scanstarted', { detail: { scanId, objectApiName: this.selectedObject } }));
             await this.refresh();
@@ -211,7 +211,7 @@ export default class AlScanList extends LightningElement {
             return;
         }
         try {
-            await deleteScans({ scanIds: ids });
+            await deleteScans({ listScanIds: ids });
             this.selectedIds = [];
             this.toast('Deleted', `${ids.length} scan(s) deleted.`, 'success');
             await this.refresh();

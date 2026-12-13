@@ -1,68 +1,87 @@
 /**
- * VR_AFTER_WRITE: a validation rule reads a field that an automation writes in a later phase,
+ * @description VR_AFTER_WRITE: a validation rule reads a field that an automation writes in a later phase,
  * so the rule checks a value the record will not end with.
  */
 public with sharing class AL_RuleVrAfterWrite implements AL_FindingRule {
-    public List<AL_Finding__c> evaluate(AL_AnalysisContext ctx) {
-        List<AL_Finding__c> findings = new List<AL_Finding__c>();
-        Set<String> done = new Set<String>();
-        for (AL_Automation__c vr : ctx.automations) {
-            if (vr.Type__c != 'Validation Rule' || !vr.Is_Active__c) {
+    /**
+     * @description Finds validation rules whose fields are written after validation.
+     * @param analysisContext the scan being analysed
+     * @return one finding per rule, later writer and field
+     */
+    public List<AL_Finding__c> evaluate(AL_AnalysisContext analysisContext) {
+        List<AL_Finding__c> listFindings = new List<AL_Finding__c>();
+        Set<String> setReported = new Set<String>();
+        for (AL_Automation__c validationRule : analysisContext.listAutomations) {
+            if (validationRule.Type__c != 'Validation Rule' || !validationRule.Is_Active__c) {
                 continue;
             }
-            Set<String> readFields = new Set<String>();
-            for (AL_Field_Touch__c t : ctx.touches(vr, 'Read')) {
-                readFields.add(t.Field_API_Name__c.toLowerCase());
+            Set<String> setReadFields = new Set<String>();
+            for (AL_Field_Touch__c readTouch : analysisContext.touches(validationRule, 'Read')) {
+                setReadFields.add(readTouch.Field_API_Name__c.toLowerCase());
             }
-            if (readFields.isEmpty()) {
+            if (setReadFields.isEmpty()) {
                 continue;
             }
-            for (AL_Automation__c writer : ctx.automations) {
+            for (AL_Automation__c writer : analysisContext.listAutomations) {
                 if (
-                    writer.Id == vr.Id ||
+                    writer.Id == validationRule.Id ||
                     !writer.Is_Active__c ||
                     writer.Is_Managed__c ||
                     writer.Phase_Sequence__c == null ||
-                    vr.Phase_Sequence__c == null ||
-                    writer.Phase_Sequence__c <= vr.Phase_Sequence__c ||
-                    !sharesEvent(vr, writer, ctx)
+                    validationRule.Phase_Sequence__c == null ||
+                    writer.Phase_Sequence__c <= validationRule.Phase_Sequence__c ||
+                    !sharesEvent(validationRule, writer, analysisContext)
                 ) {
                     continue;
                 }
-                for (AL_Field_Touch__c w : ctx.touches(writer, 'Write')) {
-                    String field = w.Field_API_Name__c;
-                    String key = vr.Id + '|' + writer.Id + '|' + field.toLowerCase();
-                    if (!readFields.contains(field.toLowerCase()) || done.contains(key)) {
+                for (AL_Field_Touch__c writeTouch : analysisContext.touches(writer, 'Write')) {
+                    String field = writeTouch.Field_API_Name__c;
+                    String reportKey = validationRule.Id + '|' + writer.Id + '|' + field.toLowerCase();
+                    if (!setReadFields.contains(field.toLowerCase()) || !setReported.add(reportKey)) {
                         continue;
                     }
-                    done.add(key);
-                    String message = vr.Label__c + ' checks ' + field + ', which ' + writer.Label__c + ' changes after validation';
+                    String message =
+                        validationRule.Label__c + ' checks ' + field + ', which ' + writer.Label__c + ' changes after validation';
                     String detail =
-                        vr.Label__c +
+                        validationRule.Label__c +
                         ' runs in "' +
-                        ctx.phaseLabel(vr) +
+                        analysisContext.phaseLabel(validationRule) +
                         '". ' +
                         writer.Label__c +
                         ' writes ' +
                         field +
-                        (String.isBlank(w.Value_Expression__c) ? '' : ' (' + w.Value_Expression__c + ')') +
+                        (String.isBlank(writeTouch.Value_Expression__c) ? '' : ' (' + writeTouch.Value_Expression__c + ')') +
                         ' later, in "' +
-                        ctx.phaseLabel(writer) +
+                        analysisContext.phaseLabel(writer) +
                         '".\n' +
                         (writer.Type__c == 'Workflow Rule'
                             ? 'Validation rules do not run again after workflow field updates, so the saved value is never validated.\n'
                             : 'The value the rule checks is not the value the record ends with.\n') +
                         'Fix: move the write before validation (before-save flow or before trigger), or validate in the automation that writes the field.';
-                    findings.add(ctx.newFinding(vr, writer, field, null, message, detail, w.Confidence__c == 'Likely'));
+                    listFindings.add(
+                        analysisContext.newFinding(
+                            validationRule,
+                            writer,
+                            field,
+                            null,
+                            message,
+                            detail,
+                            writeTouch.Confidence__c == 'Likely'
+                        )
+                    );
                 }
             }
         }
-        return findings;
+        return listFindings;
     }
 
-    private static Boolean sharesEvent(AL_Automation__c a, AL_Automation__c b, AL_AnalysisContext ctx) {
-        for (String e : AL_Util.eventSet(a.Events__c)) {
-            if (AL_Util.hasEvent(b.Events__c, e) && ctx.events.contains(e)) {
+    private static Boolean sharesEvent(
+        AL_Automation__c firstAutomation,
+        AL_Automation__c secondAutomation,
+        AL_AnalysisContext analysisContext
+    ) {
+        for (String event : AL_Util.eventSet(firstAutomation.Events__c)) {
+            if (AL_Util.hasEvent(secondAutomation.Events__c, event) && analysisContext.setEvents.contains(event)) {
                 return true;
             }
         }

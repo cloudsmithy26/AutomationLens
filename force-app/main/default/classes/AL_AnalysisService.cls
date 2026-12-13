@@ -1,90 +1,98 @@
 /**
- * Runs the active finding rules on a saved scan and stores the findings.
+ * @description Runs the active finding rules on a saved scan and stores the findings.
  * Ignored and Acknowledged statuses carry forward through Fingerprint__c, from an earlier run of the same scan
  * or from the previous scan of the object.
  */
 public with sharing class AL_AnalysisService {
+    /**
+     * @description Runs every active rule and saves the findings.
+     * @param scanId the scan to analyse
+     * @return the number of findings
+     */
     public static Integer analyze(Id scanId) {
-        AL_AnalysisContext ctx = new AL_AnalysisContext(scanId);
-        List<AL_Finding_Rule__mdt> rules = AL_Finding_Rule__mdt.getAll().values();
-        List<AL_Finding__c> fresh = new List<AL_Finding__c>();
-        Map<String, AL_Finding__c> byFingerprint = new Map<String, AL_Finding__c>();
-        for (AL_Finding_Rule__mdt rule : rules) {
-            if (!rule.Active__c || String.isBlank(rule.Apex_Class__c)) {
+        AL_AnalysisContext analysisContext = new AL_AnalysisContext(scanId);
+        List<AL_Finding__c> listFreshFindings = new List<AL_Finding__c>();
+        Set<String> setFingerprints = new Set<String>();
+        for (AL_Finding_Rule__mdt ruleRecord : AL_Finding_Rule__mdt.getAll().values()) {
+            if (!ruleRecord.Active__c || String.isBlank(ruleRecord.Apex_Class__c)) {
                 continue;
             }
-            Type t = Type.forName(rule.Apex_Class__c);
-            Object instance = t == null ? null : t.newInstance();
-            if (!(instance instanceof AL_FindingRule)) {
+            Type ruleType = Type.forName(ruleRecord.Apex_Class__c);
+            Object ruleInstance = ruleType == null ? null : ruleType.newInstance();
+            if (!(ruleInstance instanceof AL_FindingRule)) {
                 continue;
             }
-            ctx.setRule(rule.Rule_Code__c);
-            for (AL_Finding__c f : ((AL_FindingRule) instance).evaluate(ctx)) {
-                if (!byFingerprint.containsKey(f.Fingerprint__c)) {
-                    byFingerprint.put(f.Fingerprint__c, f);
-                    fresh.add(f);
+            analysisContext.setRule(ruleRecord.Rule_Code__c);
+            for (AL_Finding__c finding : ((AL_FindingRule) ruleInstance).evaluate(analysisContext)) {
+                if (setFingerprints.add(finding.Fingerprint__c)) {
+                    listFreshFindings.add(finding);
                 }
             }
         }
 
-        Map<String, String> carried = new Map<String, String>();
-        if (ctx.scan.Previous_Scan__c != null) {
-            for (AL_Finding__c f : [
+        Map<String, String> mapCarriedStatusesByFingerprint = new Map<String, String>();
+        if (analysisContext.scan.Previous_Scan__c != null) {
+            for (AL_Finding__c previousFinding : [
                 SELECT Fingerprint__c, Status__c
                 FROM AL_Finding__c
-                WHERE Scan__c = :ctx.scan.Previous_Scan__c AND Status__c != 'New'
+                WHERE Scan__c = :analysisContext.scan.Previous_Scan__c AND Status__c != 'New'
                 WITH USER_MODE
             ]) {
-                carried.put(f.Fingerprint__c, f.Status__c);
+                mapCarriedStatusesByFingerprint.put(previousFinding.Fingerprint__c, previousFinding.Status__c);
             }
         }
-        Map<String, AL_Finding__c> existing = new Map<String, AL_Finding__c>();
-        for (AL_Finding__c f : [SELECT Id, Fingerprint__c, Status__c FROM AL_Finding__c WHERE Scan__c = :scanId WITH USER_MODE]) {
-            existing.put(f.Fingerprint__c, f);
+        Map<String, AL_Finding__c> mapExistingByFingerprint = new Map<String, AL_Finding__c>();
+        for (AL_Finding__c existingFinding : [
+            SELECT Id, Fingerprint__c, Status__c
+            FROM AL_Finding__c
+            WHERE Scan__c = :scanId
+            WITH USER_MODE
+        ]) {
+            mapExistingByFingerprint.put(existingFinding.Fingerprint__c, existingFinding);
         }
 
-        List<AL_Finding__c> toInsert = new List<AL_Finding__c>();
-        List<AL_Finding__c> toUpdate = new List<AL_Finding__c>();
-        for (AL_Finding__c f : fresh) {
-            AL_Finding__c old = existing.remove(f.Fingerprint__c);
-            if (old != null) {
-                f.Id = old.Id;
-                f.Status__c = old.Status__c;
-                toUpdate.add(stripMaster(f));
+        List<AL_Finding__c> listToInsert = new List<AL_Finding__c>();
+        List<AL_Finding__c> listToUpdate = new List<AL_Finding__c>();
+        for (AL_Finding__c finding : listFreshFindings) {
+            AL_Finding__c existingFinding = mapExistingByFingerprint.remove(finding.Fingerprint__c);
+            if (existingFinding != null) {
+                finding.Id = existingFinding.Id;
+                finding.Status__c = existingFinding.Status__c;
+                listToUpdate.add(stripMaster(finding));
             } else {
-                if (carried.containsKey(f.Fingerprint__c)) {
-                    f.Status__c = carried.get(f.Fingerprint__c);
+                if (mapCarriedStatusesByFingerprint.containsKey(finding.Fingerprint__c)) {
+                    finding.Status__c = mapCarriedStatusesByFingerprint.get(finding.Fingerprint__c);
                 }
-                toInsert.add(f);
+                listToInsert.add(finding);
             }
         }
-        if (!toInsert.isEmpty()) {
-            Database.insert(toInsert, AccessLevel.USER_MODE);
+        if (!listToInsert.isEmpty()) {
+            Database.insert(listToInsert, AccessLevel.USER_MODE);
         }
-        if (!toUpdate.isEmpty()) {
-            Database.update(toUpdate, AccessLevel.USER_MODE);
+        if (!listToUpdate.isEmpty()) {
+            Database.update(listToUpdate, AccessLevel.USER_MODE);
         }
-        if (!existing.isEmpty()) {
-            // Findings that no longer fire after a rule change: housekeeping, done in system mode.
-            Database.delete(existing.values(), false, AccessLevel.SYSTEM_MODE);
+        if (!mapExistingByFingerprint.isEmpty()) {
+            // Findings that no longer fire after a rule change: housekeeping of app data, done in system mode.
+            Database.delete(mapExistingByFingerprint.values(), false, AccessLevel.SYSTEM_MODE);
         }
-        return fresh.size();
+        return listFreshFindings.size();
     }
 
     /** Copy without the master-detail field, which cannot be written on update. */
-    private static AL_Finding__c stripMaster(AL_Finding__c f) {
+    private static AL_Finding__c stripMaster(AL_Finding__c finding) {
         return new AL_Finding__c(
-            Id = f.Id,
-            Rule_Code__c = f.Rule_Code__c,
-            Severity__c = f.Severity__c,
-            Field_API_Name__c = f.Field_API_Name__c,
-            Event__c = f.Event__c,
-            Primary_Automation__c = f.Primary_Automation__c,
-            Secondary_Automation__c = f.Secondary_Automation__c,
-            Message__c = f.Message__c,
-            Detail__c = f.Detail__c,
-            Status__c = f.Status__c,
-            Fingerprint__c = f.Fingerprint__c
+            Id = finding.Id,
+            Rule_Code__c = finding.Rule_Code__c,
+            Severity__c = finding.Severity__c,
+            Field_API_Name__c = finding.Field_API_Name__c,
+            Event__c = finding.Event__c,
+            Primary_Automation__c = finding.Primary_Automation__c,
+            Secondary_Automation__c = finding.Secondary_Automation__c,
+            Message__c = finding.Message__c,
+            Detail__c = finding.Detail__c,
+            Status__c = finding.Status__c,
+            Fingerprint__c = finding.Fingerprint__c
         );
     }
 }

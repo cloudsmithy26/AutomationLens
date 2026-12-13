@@ -1,11 +1,14 @@
 /**
- * Best-effort scan of Apex source with the regexes in AL_Apex_Pattern__mdt.
+ * @description Best-effort scan of Apex source with the regexes in AL_Apex_Pattern__mdt.
  * Comments and string contents are blanked first (keeping offsets so line numbers stay right),
  * then field assignments on variables typed as the scanned object and DML on typed variables are found.
- * Handler classes are followed up to AL_Setting__mdt.Apex_Follow_Depth levels.
+ * Handler classes are followed up to AL_Setting__mdt.Apex_Follow_Depth levels, one query per level.
  * Source bodies are never stored: only field names, class names and line numbers.
  */
 public with sharing class AL_ApexScanner {
+    /**
+     * @description One field assignment found in Apex.
+     */
     public class Write {
         public String field;
         public String source;
@@ -13,146 +16,168 @@ public with sharing class AL_ApexScanner {
         public Boolean unknown = false;
     }
 
+    /**
+     * @description One DML statement found in Apex.
+     */
     public class Dml {
         public String targetObject;
         public String action;
         public String source;
     }
 
+    /**
+     * @description Everything found in a trigger and the classes it calls.
+     */
     public class Result {
-        public List<Write> writes = new List<Write>();
-        public List<Dml> dmls = new List<Dml>();
-        public List<String> handlers = new List<String>();
-        public List<String> notes = new List<String>();
-        public Boolean dynamic = false;
-        public Set<String> scannedUnits = new Set<String>();
-        private Set<String> writeKeys = new Set<String>();
-        private Set<String> dmlKeys = new Set<String>();
+        public List<Write> listWrites = new List<Write>();
+        public List<Dml> listDmls = new List<Dml>();
+        public List<String> listHandlers = new List<String>();
+        public List<String> listNotes = new List<String>();
+        public Boolean isDynamic = false;
+        public Set<String> setScannedUnits = new Set<String>();
+        private Set<String> setWriteKeys = new Set<String>();
+        private Set<String> setDmlKeys = new Set<String>();
     }
 
-    private final String obj;
+    private final String scannedObject;
     private final Integer maxDepth;
     private final Integer maxChars;
-    private Map<String, List<Pattern>> patterns = new Map<String, List<Pattern>>();
+    private Map<String, List<Pattern>> mapPatternsByType = new Map<String, List<Pattern>>();
 
+    /**
+     * @description Scanner for one object, with patterns loaded from AL_Apex_Pattern__mdt.
+     * @param objectApiName the object whose field writes are looked for
+     */
     public AL_ApexScanner(String objectApiName) {
-        obj = objectApiName;
+        scannedObject = objectApiName;
         maxDepth = AL_Settings.followDepth();
         maxChars = AL_Settings.maxApexChars();
-        for (AL_Apex_Pattern__mdt p : AL_Apex_Pattern__mdt.getAll().values()) {
-            if (p.Enabled__c && String.isNotBlank(p.Regex__c) && String.isNotBlank(p.Pattern_Type__c)) {
-                String type = p.Pattern_Type__c.trim().toUpperCase();
-                if (!patterns.containsKey(type)) {
-                    patterns.put(type, new List<Pattern>());
+        for (AL_Apex_Pattern__mdt patternRecord : AL_Apex_Pattern__mdt.getAll().values()) {
+            if (patternRecord.Enabled__c && String.isNotBlank(patternRecord.Regex__c) && String.isNotBlank(patternRecord.Pattern_Type__c)) {
+                String patternType = patternRecord.Pattern_Type__c.trim().toUpperCase();
+                if (!mapPatternsByType.containsKey(patternType)) {
+                    mapPatternsByType.put(patternType, new List<Pattern>());
                 }
-                patterns.get(type).add(Pattern.compile(p.Regex__c));
+                mapPatternsByType.get(patternType).add(Pattern.compile(patternRecord.Regex__c));
             }
         }
     }
 
+    /**
+     * @description Scans a trigger body and follows the handler classes it calls.
+     * @param triggerName the trigger name
+     * @param body the trigger source
+     * @return the writes, DML, handlers and notes found
+     */
     public Result scanTrigger(String triggerName, String body) {
-        Result r = new Result();
-        r.scannedUnits.add(triggerName.toLowerCase());
-        Set<String> firstLevel = scanUnit(triggerName, body, r);
-        followClasses(firstLevel, 1, r, true);
-        return r;
+        Result scanResult = new Result();
+        scanResult.setScannedUnits.add(triggerName.toLowerCase());
+        Set<String> setFirstLevelCalls = scanUnit(triggerName, body, scanResult);
+        followClasses(setFirstLevelCalls, 1, scanResult, true);
+        return scanResult;
     }
 
     /** Scans one unit and returns the names it calls that might be classes. */
-    private Set<String> scanUnit(String unitName, String body, Result r) {
-        Set<String> calls = new Set<String>();
+    private Set<String> scanUnit(String unitName, String body, Result scanResult) {
+        Set<String> setCalls = new Set<String>();
         if (body == null) {
-            return calls;
+            return setCalls;
         }
         if (body.length() > maxChars) {
-            r.notes.add(unitName + ' is longer than ' + maxChars + ' characters and was skipped.');
-            return calls;
+            scanResult.listNotes.add(unitName + ' is longer than ' + maxChars + ' characters and was skipped.');
+            return setCalls;
         }
-        String clean = strip(body);
-        List<Integer> lineStarts = lineStarts(clean);
-        Map<String, String> varTypes = new Map<String, String>();
+        String cleanBody = strip(body);
+        List<Integer> listLineStarts = lineStarts(cleanBody);
+        Map<String, String> mapTypesByVariable = new Map<String, String>();
 
-        for (Pattern p : patternsOf('VAR_TYPE')) {
-            Matcher m = p.matcher(clean);
-            while (m.find()) {
-                if (m.groupCount() >= 2 && AL_Schema.isSObjectType(m.group(1))) {
-                    varTypes.put(m.group(2).toLowerCase(), AL_Schema.canonicalObject(m.group(1)));
+        for (Pattern varPattern : patternsOf('VAR_TYPE')) {
+            Matcher varMatcher = varPattern.matcher(cleanBody);
+            while (varMatcher.find()) {
+                if (varMatcher.groupCount() >= 2 && AL_Schema.isSObjectType(varMatcher.group(1))) {
+                    mapTypesByVariable.put(varMatcher.group(2).toLowerCase(), AL_Schema.canonicalObject(varMatcher.group(1)));
                 }
-            }
-        }
-
-        for (Pattern p : patternsOf('FIELD_ASSIGN')) {
-            Matcher m = p.matcher(clean);
-            while (m.find()) {
-                if (m.groupCount() < 2) {
-                    continue;
-                }
-                String varType = varTypes.get(m.group(1).toLowerCase());
-                if (varType == null || !varType.equalsIgnoreCase(obj)) {
-                    continue;
-                }
-                String field = m.group(2);
-                String canonical = AL_Schema.canonicalField(obj, field);
-                String source = unitName + ':' + lineOf(lineStarts, m.start());
-                String key = (field + '|' + source).toLowerCase();
-                if (r.writeKeys.contains(key)) {
-                    continue;
-                }
-                r.writeKeys.add(key);
-                Write w = new Write();
-                w.field = canonical == null ? field : canonical;
-                w.unknown = canonical == null;
-                w.source = source;
-                w.value = valueAfter(body, m.end());
-                r.writes.add(w);
             }
         }
 
-        for (Pattern p : patternsOf('DML_VAR')) {
-            Matcher m = p.matcher(clean);
-            while (m.find()) {
-                if (m.groupCount() < 2) {
+        for (Pattern assignPattern : patternsOf('FIELD_ASSIGN')) {
+            Matcher assignMatcher = assignPattern.matcher(cleanBody);
+            while (assignMatcher.find()) {
+                if (assignMatcher.groupCount() < 2) {
                     continue;
                 }
-                String target = varTypes.get(m.group(2).toLowerCase());
-                addDml(r, target, m.group(1), unitName + ':' + lineOf(lineStarts, m.start()), m.group(2));
+                String variableType = mapTypesByVariable.get(assignMatcher.group(1).toLowerCase());
+                if (variableType == null || !variableType.equalsIgnoreCase(scannedObject)) {
+                    continue;
+                }
+                String field = assignMatcher.group(2);
+                String canonical = AL_Schema.canonicalField(scannedObject, field);
+                String source = unitName + ':' + lineOf(listLineStarts, assignMatcher.start());
+                if (!scanResult.setWriteKeys.add((field + '|' + source).toLowerCase())) {
+                    continue;
+                }
+                Write fieldWrite = new Write();
+                fieldWrite.field = canonical == null ? field : canonical;
+                fieldWrite.unknown = canonical == null;
+                fieldWrite.source = source;
+                fieldWrite.value = valueAfter(body, assignMatcher.end());
+                scanResult.listWrites.add(fieldWrite);
             }
         }
-        for (Pattern p : patternsOf('DML_NEW')) {
-            Matcher m = p.matcher(clean);
-            while (m.find()) {
-                if (m.groupCount() >= 2 && AL_Schema.isSObjectType(m.group(2))) {
-                    addDml(r, AL_Schema.canonicalObject(m.group(2)), m.group(1), unitName + ':' + lineOf(lineStarts, m.start()), null);
+
+        for (Pattern dmlPattern : patternsOf('DML_VAR')) {
+            Matcher dmlMatcher = dmlPattern.matcher(cleanBody);
+            while (dmlMatcher.find()) {
+                if (dmlMatcher.groupCount() < 2) {
+                    continue;
+                }
+                String target = mapTypesByVariable.get(dmlMatcher.group(2).toLowerCase());
+                addDml(scanResult, target, dmlMatcher.group(1), unitName + ':' + lineOf(listLineStarts, dmlMatcher.start()), dmlMatcher.group(2));
+            }
+        }
+        for (Pattern dmlPattern : patternsOf('DML_NEW')) {
+            Matcher dmlMatcher = dmlPattern.matcher(cleanBody);
+            while (dmlMatcher.find()) {
+                if (dmlMatcher.groupCount() >= 2 && AL_Schema.isSObjectType(dmlMatcher.group(2))) {
+                    addDml(
+                        scanResult,
+                        AL_Schema.canonicalObject(dmlMatcher.group(2)),
+                        dmlMatcher.group(1),
+                        unitName + ':' + lineOf(listLineStarts, dmlMatcher.start()),
+                        null
+                    );
                 }
             }
         }
-        for (Pattern p : patternsOf('DYNAMIC')) {
-            Matcher m = p.matcher(clean);
-            if (m.find()) {
-                r.dynamic = true;
-                r.notes.add('Dynamic field write (put) in ' + unitName + ':' + lineOf(lineStarts, m.start()) + ' could not be resolved.');
+        for (Pattern dynamicPattern : patternsOf('DYNAMIC')) {
+            Matcher dynamicMatcher = dynamicPattern.matcher(cleanBody);
+            if (dynamicMatcher.find()) {
+                scanResult.isDynamic = true;
+                scanResult.listNotes.add(
+                    'Dynamic field write (put) in ' + unitName + ':' + lineOf(listLineStarts, dynamicMatcher.start()) + ' could not be resolved.'
+                );
             }
         }
-        for (Pattern p : patternsOf('HANDLER_CALL')) {
-            Matcher m = p.matcher(clean);
-            while (m.find()) {
-                if (m.groupCount() >= 1 && !AL_Schema.isSObjectType(m.group(1))) {
-                    calls.add(m.group(1));
+        for (Pattern handlerPattern : patternsOf('HANDLER_CALL')) {
+            Matcher handlerMatcher = handlerPattern.matcher(cleanBody);
+            while (handlerMatcher.find()) {
+                if (handlerMatcher.groupCount() >= 1 && !AL_Schema.isSObjectType(handlerMatcher.group(1))) {
+                    setCalls.add(handlerMatcher.group(1));
                 }
             }
         }
-        return calls;
+        return setCalls;
     }
 
-    private void addDml(Result r, String target, String op, String source, String variable) {
+    private void addDml(Result scanResult, String target, String operation, String source, String variable) {
         if (target == null) {
             if (variable != null) {
-                r.notes.add('DML on ' + variable + ' at ' + source + ': type not resolved.');
+                scanResult.listNotes.add('DML on ' + variable + ' at ' + source + ': type not resolved.');
             }
             return;
         }
         String action;
-        switch on op.toLowerCase() {
+        switch on operation.toLowerCase() {
             when 'insert' {
                 action = 'Create';
             }
@@ -169,159 +194,162 @@ public with sharing class AL_ApexScanner {
         if (target.endsWith('__e')) {
             action = 'Publish Event';
         }
-        String key = (target + '|' + action + '|' + source).toLowerCase();
-        if (r.dmlKeys.add(key)) {
-            Dml d = new Dml();
-            d.targetObject = target;
-            d.action = action;
-            d.source = source;
-            r.dmls.add(d);
+        if (scanResult.setDmlKeys.add((target + '|' + action + '|' + source).toLowerCase())) {
+            Dml dmlStatement = new Dml();
+            dmlStatement.targetObject = target;
+            dmlStatement.action = action;
+            dmlStatement.source = source;
+            scanResult.listDmls.add(dmlStatement);
         }
     }
 
-    private void followClasses(Set<String> names, Integer level, Result r, Boolean isFirstLevel) {
-        if (level > maxDepth || names.isEmpty()) {
+    /** One query per level, up to maxDepth levels. */
+    private void followClasses(Set<String> setClassNames, Integer level, Result scanResult, Boolean isFirstLevel) {
+        if (level > maxDepth || setClassNames.isEmpty()) {
             return;
         }
-        Set<String> wanted = new Set<String>();
-        for (String n : names) {
-            if (!r.scannedUnits.contains(n.toLowerCase())) {
-                wanted.add(n);
+        Set<String> setWanted = new Set<String>();
+        for (String className : setClassNames) {
+            if (!scanResult.setScannedUnits.contains(className.toLowerCase())) {
+                setWanted.add(className);
             }
         }
-        if (wanted.isEmpty()) {
+        if (setWanted.isEmpty()) {
             return;
         }
-        Set<String> next = new Set<String>();
-        for (ApexClass c : [
+        Set<String> setNextLevel = new Set<String>();
+        for (ApexClass apexClass : [
             SELECT Name, Body, LengthWithoutComments
             FROM ApexClass
-            WHERE Name IN :wanted AND NamespacePrefix = NULL
+            WHERE Name IN :setWanted AND NamespacePrefix = NULL
             ORDER BY Name
             LIMIT 50
         ]) {
-            r.scannedUnits.add(c.Name.toLowerCase());
+            scanResult.setScannedUnits.add(apexClass.Name.toLowerCase());
             if (isFirstLevel) {
-                r.handlers.add(c.Name);
+                scanResult.listHandlers.add(apexClass.Name);
             }
-            if (c.Body == null || c.Body == '(hidden)') {
+            if (apexClass.Body == null || apexClass.Body == '(hidden)') {
                 continue;
             }
-            next.addAll(scanUnit(c.Name, c.Body, r));
+            setNextLevel.addAll(scanUnit(apexClass.Name, apexClass.Body, scanResult));
         }
-        followClasses(next, level + 1, r, false);
+        followClasses(setNextLevel, level + 1, scanResult, false);
     }
 
-    private List<Pattern> patternsOf(String type) {
-        return patterns.containsKey(type) ? patterns.get(type) : new List<Pattern>();
+    private List<Pattern> patternsOf(String patternType) {
+        return mapPatternsByType.containsKey(patternType) ? mapPatternsByType.get(patternType) : new List<Pattern>();
     }
 
     /** Text after an assignment up to the semicolon, from the original source. */
     private static String valueAfter(String body, Integer offset) {
-        Integer semi = body.indexOf(';', offset);
-        if (semi < 0) {
+        Integer semicolonIndex = body.indexOf(';', offset);
+        if (semicolonIndex < 0) {
             return null;
         }
-        String v = body.substring(offset, semi).normalizeSpace();
-        return AL_Util.trunc(v, 255);
+        return AL_Util.trunc(body.substring(offset, semicolonIndex).normalizeSpace(), 255);
     }
 
-    /** Replaces comments and string contents with spaces, keeping every offset and newline. */
+    /**
+     * @description Replaces comments and string contents with spaces, keeping every offset and newline.
+     * @param body the Apex source
+     * @return the source with comments and string contents blanked
+     */
     public static String strip(String body) {
         if (body == null) {
             return null;
         }
-        List<String> out = new List<String>();
-        Integer pos = 0;
-        Integer len = body.length();
-        while (pos < len) {
-            Integer block = body.indexOf('/*', pos);
-            Integer line = body.indexOf('//', pos);
-            Integer str = body.indexOf('\'', pos);
-            Integer next = minPositive(new List<Integer>{ block, line, str });
-            if (next < 0) {
-                out.add(body.substring(pos));
+        List<String> listOutput = new List<String>();
+        Integer position = 0;
+        Integer bodyLength = body.length();
+        while (position < bodyLength) {
+            Integer blockCommentStart = body.indexOf('/*', position);
+            Integer lineCommentStart = body.indexOf('//', position);
+            Integer stringStart = body.indexOf('\'', position);
+            Integer nextStart = minPositive(new List<Integer>{ blockCommentStart, lineCommentStart, stringStart });
+            if (nextStart < 0) {
+                listOutput.add(body.substring(position));
                 break;
             }
-            out.add(body.substring(pos, next));
-            Integer endPos;
-            if (next == str) {
-                endPos = endOfString(body, next + 1);
-                Boolean closed = endPos - 1 > next && body.substring(endPos - 1, endPos) == '\'';
-                Integer contentEnd = closed ? endPos - 1 : endPos;
-                out.add('\'' + blank(body.substring(next + 1, contentEnd)) + (closed ? '\'' : ''));
-            } else if (next == block) {
-                Integer close = body.indexOf('*/', next + 2);
-                endPos = close < 0 ? len : close + 2;
-                out.add(blank(body.substring(next, endPos)));
+            listOutput.add(body.substring(position, nextStart));
+            Integer endPosition;
+            if (nextStart == stringStart) {
+                endPosition = endOfString(body, nextStart + 1);
+                Boolean isClosed = endPosition - 1 > nextStart && body.substring(endPosition - 1, endPosition) == '\'';
+                Integer contentEnd = isClosed ? endPosition - 1 : endPosition;
+                listOutput.add('\'' + blank(body.substring(nextStart + 1, contentEnd)) + (isClosed ? '\'' : ''));
+            } else if (nextStart == blockCommentStart) {
+                Integer closeIndex = body.indexOf('*/', nextStart + 2);
+                endPosition = closeIndex < 0 ? bodyLength : closeIndex + 2;
+                listOutput.add(blank(body.substring(nextStart, endPosition)));
             } else {
-                Integer nl = body.indexOf('\n', next);
-                endPos = nl < 0 ? len : nl;
-                out.add(blank(body.substring(next, endPos)));
+                Integer newlineIndex = body.indexOf('\n', nextStart);
+                endPosition = newlineIndex < 0 ? bodyLength : newlineIndex;
+                listOutput.add(blank(body.substring(nextStart, endPosition)));
             }
-            pos = endPos;
+            position = endPosition;
         }
-        return String.join(out, '');
+        return String.join(listOutput, '');
     }
 
     private static Integer endOfString(String body, Integer startAt) {
-        Integer i = startAt;
-        Integer len = body.length();
-        while (i < len) {
-            Integer q = body.indexOf('\'', i);
-            Integer nl = body.indexOf('\n', i);
-            if (q < 0 || (nl >= 0 && nl < q)) {
-                return nl < 0 ? len : nl; // unterminated: stop at end of line
+        Integer position = startAt;
+        Integer bodyLength = body.length();
+        while (position < bodyLength) {
+            Integer quoteIndex = body.indexOf('\'', position);
+            Integer newlineIndex = body.indexOf('\n', position);
+            if (quoteIndex < 0 || (newlineIndex >= 0 && newlineIndex < quoteIndex)) {
+                return newlineIndex < 0 ? bodyLength : newlineIndex; // unterminated: stop at end of line
             }
-            Integer backslashes = 0;
-            Integer k = q - 1;
-            while (k >= startAt && body.substring(k, k + 1) == '\\') {
-                backslashes++;
-                k--;
+            Integer backslashCount = 0;
+            Integer lookBack = quoteIndex - 1;
+            while (lookBack >= startAt && body.substring(lookBack, lookBack + 1) == '\\') {
+                backslashCount++;
+                lookBack--;
             }
-            if (Math.mod(backslashes, 2) == 0) {
-                return q + 1;
+            if (Math.mod(backslashCount, 2) == 0) {
+                return quoteIndex + 1;
             }
-            i = q + 1;
+            position = quoteIndex + 1;
         }
-        return len;
+        return bodyLength;
     }
 
-    private static String blank(String s) {
-        return s.replaceAll('[^\\n]', ' ');
+    private static String blank(String text) {
+        return text.replaceAll('[^\\n]', ' ');
     }
 
-    private static Integer minPositive(List<Integer> values) {
-        Integer best = -1;
-        for (Integer v : values) {
-            if (v >= 0 && (best < 0 || v < best)) {
-                best = v;
+    private static Integer minPositive(List<Integer> listValues) {
+        Integer smallest = -1;
+        for (Integer value : listValues) {
+            if (value >= 0 && (smallest < 0 || value < smallest)) {
+                smallest = value;
             }
         }
-        return best;
+        return smallest;
     }
 
-    private static List<Integer> lineStarts(String s) {
-        List<Integer> starts = new List<Integer>{ 0 };
-        Integer i = s.indexOf('\n');
-        while (i >= 0) {
-            starts.add(i + 1);
-            i = s.indexOf('\n', i + 1);
+    private static List<Integer> lineStarts(String text) {
+        List<Integer> listStarts = new List<Integer>{ 0 };
+        Integer newlineIndex = text.indexOf('\n');
+        while (newlineIndex >= 0) {
+            listStarts.add(newlineIndex + 1);
+            newlineIndex = text.indexOf('\n', newlineIndex + 1);
         }
-        return starts;
+        return listStarts;
     }
 
-    private static Integer lineOf(List<Integer> starts, Integer offset) {
-        Integer lo = 0;
-        Integer hi = starts.size() - 1;
-        while (lo < hi) {
-            Integer mid = (lo + hi + 1) / 2;
-            if (starts[mid] <= offset) {
-                lo = mid;
+    private static Integer lineOf(List<Integer> listStarts, Integer offset) {
+        Integer lowIndex = 0;
+        Integer highIndex = listStarts.size() - 1;
+        while (lowIndex < highIndex) {
+            Integer middleIndex = (lowIndex + highIndex + 1) / 2;
+            if (listStarts[middleIndex] <= offset) {
+                lowIndex = middleIndex;
             } else {
-                hi = mid - 1;
+                highIndex = middleIndex - 1;
             }
         }
-        return lo + 1;
+        return lowIndex + 1;
     }
 }

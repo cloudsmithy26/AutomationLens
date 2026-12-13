@@ -1,5 +1,5 @@
 /**
- * A light reference to one automation source, found by a collector and parsed later.
+ * @description A light reference to one automation source, found by a collector and parsed later.
  * Kept small because the list travels in the state of the chained Queueable jobs.
  */
 public with sharing class AL_SourceItem {
@@ -14,11 +14,21 @@ public with sharing class AL_SourceItem {
     public Boolean isActive = true;
     public Datetime lastModified;
     public String lastModifiedBy;
-    public Map<String, String> attributes = new Map<String, String>();
+    public Map<String, String> mapAttributesByName = new Map<String, String>();
 
+    /**
+     * @description Empty item, filled in by the caller.
+     */
     public AL_SourceItem() {
     }
 
+    /**
+     * @description Item with the fields every collector sets.
+     * @param automationType the AL_Automation__c.Type__c value
+     * @param sourceId the metadata Id
+     * @param developerName the API name
+     * @param label the display label; defaults to the API name
+     */
     public AL_SourceItem(String automationType, String sourceId, String developerName, String label) {
         this.automationType = automationType;
         this.sourceId = sourceId;
@@ -26,16 +36,30 @@ public with sharing class AL_SourceItem {
         this.label = String.isBlank(label) ? developerName : label;
     }
 
-    public String attr(String key) {
-        return attributes.get(key);
+    /**
+     * @description Reads a collector-specific attribute.
+     * @param attributeName the attribute name
+     * @return the value, or null
+     */
+    public String attr(String attributeName) {
+        return mapAttributesByName.get(attributeName);
     }
 
-    public AL_SourceItem put(String key, Object value) {
-        attributes.put(key, value == null ? null : String.valueOf(value));
+    /**
+     * @description Stores a collector-specific attribute as text.
+     * @param attributeName the attribute name
+     * @param value the value; null clears it
+     * @return this item, for chaining
+     */
+    public AL_SourceItem put(String attributeName, Object value) {
+        mapAttributesByName.put(attributeName, value == null ? null : String.valueOf(value));
         return this;
     }
 
-    /** A fresh AL_Automation__c with the fields every type shares. */
+    /**
+     * @description A fresh AL_Automation__c with the fields every type shares.
+     * @return the unsaved automation row
+     */
     public AL_Automation__c newAutomation() {
         return new AL_Automation__c(
             Name = AL_Util.trunc(label, 80),

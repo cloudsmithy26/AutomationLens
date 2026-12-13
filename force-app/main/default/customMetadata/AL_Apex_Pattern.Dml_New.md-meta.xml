@@ -8,7 +8,7 @@
     </values>
     <values>
         <field>Regex__c</field>
-        <value xsi:type="xsd:string">\b(insert|update|upsert|delete)\s+new\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(</value>
+        <value xsi:type="xsd:string">\b(insert|update|upsert|delete)\s+(?:as\s+(?:user|system)\s+)?new\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(</value>
     </values>
     <values>
         <field>Enabled__c</field>

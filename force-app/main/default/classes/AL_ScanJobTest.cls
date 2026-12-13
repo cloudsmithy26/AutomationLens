@@ -1,4 +1,6 @@
-/** The Queueable chain, one stage per test (callouts cannot follow DML in one test transaction). */
+/**
+ * @description The Queueable chain, one stage per test (callouts cannot follow DML in one test transaction).
+ */
 @isTest
 private class AL_ScanJobTest {
     @isTest
@@ -7,13 +9,13 @@ private class AL_ScanJobTest {
             Test.startTest();
             Id scanId = AL_ScanService.startScan('opportunity', new List<String>{ 'Update' });
             Test.stopTest();
-            AL_Scan__c s = [SELECT Object_API_Name__c, Status__c, Events__c, Started_At__c FROM AL_Scan__c WHERE Id = :scanId];
-            Assert.areEqual('Opportunity', s.Object_API_Name__c, 'Name is canonicalised');
-            Assert.areEqual('Collecting', s.Status__c);
-            Assert.areEqual('Update', s.Events__c);
-            Assert.isNotNull(s.Started_At__c);
-            Assert.areEqual(1, AL_ScanJob.captured.size(), 'Collect stage chained');
-            Assert.areEqual(AL_ScanJob.STAGE_COLLECT, AL_ScanJob.captured[0].stage);
+            AL_Scan__c scan = [SELECT Object_API_Name__c, Status__c, Events__c, Started_At__c FROM AL_Scan__c WHERE Id = :scanId];
+            Assert.areEqual('Opportunity', scan.Object_API_Name__c, 'Name is canonicalised');
+            Assert.areEqual('Collecting', scan.Status__c);
+            Assert.areEqual('Update', scan.Events__c);
+            Assert.isNotNull(scan.Started_At__c);
+            Assert.areEqual(1, AL_ScanJob.listCaptured.size(), 'Collect stage chained');
+            Assert.areEqual(AL_ScanJob.STAGE_COLLECT, AL_ScanJob.listCaptured[0].stage);
         }
     }
 
@@ -23,8 +25,8 @@ private class AL_ScanJobTest {
             try {
                 AL_ScanService.startScan('Not_An_Object__c', null);
                 Assert.fail('Expected an exception');
-            } catch (AL_ScanService.ScanException e) {
-                Assert.isTrue(e.getMessage().contains('Not_An_Object__c'));
+            } catch (AL_ScanService.ScanException scanException) {
+                Assert.isTrue(scanException.getMessage().contains('Not_An_Object__c'));
             }
         }
     }
@@ -33,22 +35,25 @@ private class AL_ScanJobTest {
     static void collectStage() {
         System.runAs(AL_TestSupport.user()) {
             AL_Scan__c scan = AL_TestSupport.newScan('Opportunity', 'Collecting');
-            AL_Settings.overrides.put('Collectors', 'AL_ValidationRuleCollector,AL_WorkflowRuleCollector,AL_DuplicateRuleCollector,AL_NoSuchCollector');
+            AL_Settings.mapOverridesByName.put(
+                'Collectors',
+                'AL_ValidationRuleCollector,AL_WorkflowRuleCollector,AL_DuplicateRuleCollector,AL_NoSuchCollector'
+            );
             Test.setMock(HttpCalloutMock.class, AL_TestSupport.fullMock());
             AL_ScanJob.captureInTests = true;
-            AL_ScanJob job = new AL_ScanJob(scan.Id);
-            job.stage = AL_ScanJob.STAGE_COLLECT;
+            AL_ScanJob scanJob = new AL_ScanJob(scan.Id);
+            scanJob.stage = AL_ScanJob.STAGE_COLLECT;
             Test.startTest();
-            job.execute(null);
+            scanJob.execute(null);
             Test.stopTest();
 
-            AL_Scan__c s = [SELECT Status__c, Items_Total__c, Warnings__c FROM AL_Scan__c WHERE Id = :scan.Id];
-            Assert.areEqual('Parsing', s.Status__c);
-            Assert.isTrue(s.Items_Total__c >= 2, 'Validation rule and workflow rule found');
-            Assert.isTrue(s.Warnings__c.contains('AL_NoSuchCollector'));
-            AL_ScanJob next = AL_ScanJob.captured[0];
-            Assert.areEqual(AL_ScanJob.STAGE_PARSE, next.stage);
-            Assert.areEqual('Opportunity', next.items[0].objectApiName);
+            AL_Scan__c updatedScan = [SELECT Status__c, Items_Total__c, Warnings__c FROM AL_Scan__c WHERE Id = :scan.Id];
+            Assert.areEqual('Parsing', updatedScan.Status__c);
+            Assert.isTrue(updatedScan.Items_Total__c >= 2, 'Validation rule and workflow rule found');
+            Assert.isTrue(updatedScan.Warnings__c.contains('AL_NoSuchCollector'), 'Unknown collector recorded as a warning');
+            AL_ScanJob nextJob = AL_ScanJob.listCaptured[0];
+            Assert.areEqual(AL_ScanJob.STAGE_PARSE, nextJob.stage);
+            Assert.areEqual('Opportunity', nextJob.listItems[0].objectApiName);
         }
     }
 
@@ -56,27 +61,27 @@ private class AL_ScanJobTest {
     static void parseStageInBatches() {
         System.runAs(AL_TestSupport.user()) {
             AL_Scan__c scan = AL_TestSupport.newScan('Opportunity', 'Parsing');
-            AL_Settings.overrides.put('Batch_Size', '2');
+            AL_Settings.mapOverridesByName.put('Batch_Size', '2');
             Test.setMock(HttpCalloutMock.class, AL_TestSupport.fullMock());
             AL_ScanJob.captureInTests = true;
-            AL_SourceItem broken = new AL_SourceItem('Validation Rule', '03d000000000099AAA', 'Broken', 'Broken');
-            broken.collectorClass = 'AL_NoSuchCollector';
-            broken.objectApiName = 'Opportunity';
-            AL_ScanJob job = new AL_ScanJob(scan.Id);
-            job.stage = AL_ScanJob.STAGE_PARSE;
-            job.items = new List<AL_SourceItem>{ AL_TestSupport.flowItem(), broken, AL_TestSupport.pbItem() };
+            AL_SourceItem brokenItem = new AL_SourceItem('Validation Rule', '03d000000000099AAA', 'Broken', 'Broken');
+            brokenItem.collectorClass = 'AL_NoSuchCollector';
+            brokenItem.objectApiName = 'Opportunity';
+            AL_ScanJob scanJob = new AL_ScanJob(scan.Id);
+            scanJob.stage = AL_ScanJob.STAGE_PARSE;
+            scanJob.listItems = new List<AL_SourceItem>{ AL_TestSupport.flowItem(), brokenItem, AL_TestSupport.pbItem() };
             Test.startTest();
-            job.execute(null);
+            scanJob.execute(null);
             Test.stopTest();
 
             Assert.areEqual(4, [SELECT COUNT() FROM AL_Automation__c WHERE Scan__c = :scan.Id], '3 flow rows plus a Not parsed row');
             Assert.areEqual(1, [SELECT COUNT() FROM AL_Automation__c WHERE Scan__c = :scan.Id AND Parse_Confidence__c = 'Not parsed']);
-            Assert.isTrue([SELECT COUNT() FROM AL_Field_Touch__c WHERE Scan__c = :scan.Id] > 0);
-            AL_Scan__c s = [SELECT Status__c, Items_Processed__c FROM AL_Scan__c WHERE Id = :scan.Id];
-            Assert.areEqual('Parsing', s.Status__c);
-            Assert.areEqual(2, s.Items_Processed__c);
-            Assert.areEqual(AL_ScanJob.STAGE_PARSE, AL_ScanJob.captured[0].stage);
-            Assert.areEqual(2, AL_ScanJob.captured[0].nextIndex);
+            Assert.isTrue([SELECT COUNT() FROM AL_Field_Touch__c WHERE Scan__c = :scan.Id] > 0, 'Field touches saved');
+            AL_Scan__c updatedScan = [SELECT Status__c, Items_Processed__c FROM AL_Scan__c WHERE Id = :scan.Id];
+            Assert.areEqual('Parsing', updatedScan.Status__c);
+            Assert.areEqual(2, updatedScan.Items_Processed__c);
+            Assert.areEqual(AL_ScanJob.STAGE_PARSE, AL_ScanJob.listCaptured[0].stage);
+            Assert.areEqual(2, AL_ScanJob.listCaptured[0].nextIndex);
         }
     }
 
@@ -85,37 +90,41 @@ private class AL_ScanJobTest {
         System.runAs(AL_TestSupport.user()) {
             AL_Scan__c scan = AL_TestSupport.newScan('Lead', 'Parsing');
             AL_ScanJob.captureInTests = true;
-            AL_SourceItem item = new AL_SourceItem('Assignment Rule', '01Q000000000009AAA', 'Std', 'Std');
-            item.collectorClass = 'AL_AssignmentRuleCollector';
-            item.objectApiName = 'Lead';
-            AL_ScanJob job = new AL_ScanJob(scan.Id);
-            job.stage = AL_ScanJob.STAGE_PARSE;
-            job.items = new List<AL_SourceItem>{ item };
-            job.execute(null);
+            AL_SourceItem sourceItem = new AL_SourceItem('Assignment Rule', '01Q000000000009AAA', 'Std', 'Std');
+            sourceItem.collectorClass = 'AL_AssignmentRuleCollector';
+            sourceItem.objectApiName = 'Lead';
+            AL_ScanJob scanJob = new AL_ScanJob(scan.Id);
+            scanJob.stage = AL_ScanJob.STAGE_PARSE;
+            scanJob.listItems = new List<AL_SourceItem>{ sourceItem };
+            scanJob.execute(null);
             Assert.areEqual('Analyzing', [SELECT Status__c FROM AL_Scan__c WHERE Id = :scan.Id].Status__c);
-            Assert.areEqual(AL_ScanJob.STAGE_ANALYZE, AL_ScanJob.captured[0].stage);
+            Assert.areEqual(AL_ScanJob.STAGE_ANALYZE, AL_ScanJob.listCaptured[0].stage);
         }
     }
 
     @isTest
     static void analyzeStageCompletesAndPrunes() {
         System.runAs(AL_TestSupport.user()) {
-            AL_Settings.overrides.put('Scans_Kept_Per_Object', '2');
-            List<AL_Scan__c> old = new List<AL_Scan__c>();
-            for (Integer i = 0; i < 3; i++) {
-                old.add(new AL_Scan__c(Object_API_Name__c = 'Opportunity', Status__c = 'Complete'));
+            AL_Settings.mapOverridesByName.put('Scans_Kept_Per_Object', '2');
+            List<AL_Scan__c> listOldScans = new List<AL_Scan__c>();
+            for (Integer scanIndex = 0; scanIndex < 3; scanIndex++) {
+                listOldScans.add(new AL_Scan__c(Object_API_Name__c = 'Opportunity', Status__c = 'Complete'));
             }
-            insert old;
+            insert listOldScans;
             AL_Scan__c scan = AL_TestSupport.seedConflictScan();
-            AL_ScanJob job = new AL_ScanJob(scan.Id);
-            job.stage = AL_ScanJob.STAGE_ANALYZE;
+            AL_ScanJob scanJob = new AL_ScanJob(scan.Id);
+            scanJob.stage = AL_ScanJob.STAGE_ANALYZE;
             Test.startTest();
-            job.execute(null);
+            scanJob.execute(null);
             Test.stopTest();
-            AL_Scan__c s = [SELECT Status__c, Completed_At__c, Open_Finding_Count__c FROM AL_Scan__c WHERE Id = :scan.Id];
-            Assert.areEqual('Complete', s.Status__c);
-            Assert.isTrue(s.Open_Finding_Count__c > 0);
-            Assert.areEqual(1, [SELECT COUNT() FROM AL_Scan__c WHERE Object_API_Name__c = 'Opportunity' AND Id != :scan.Id], 'Older scans pruned');
+            AL_Scan__c updatedScan = [SELECT Status__c, Completed_At__c, Open_Finding_Count__c FROM AL_Scan__c WHERE Id = :scan.Id];
+            Assert.areEqual('Complete', updatedScan.Status__c);
+            Assert.isTrue(updatedScan.Open_Finding_Count__c > 0, 'Findings counted');
+            Assert.areEqual(
+                1,
+                [SELECT COUNT() FROM AL_Scan__c WHERE Object_API_Name__c = 'Opportunity' AND Id != :scan.Id],
+                'Older scans pruned'
+            );
         }
     }
 
@@ -123,13 +132,13 @@ private class AL_ScanJobTest {
     static void failureMarksScanFailed() {
         System.runAs(AL_TestSupport.user()) {
             AL_Scan__c scan = AL_TestSupport.newScan('Opportunity', 'Collecting');
-            AL_ScanJob job = new AL_ScanJob(scan.Id);
-            job.stage = AL_ScanJob.STAGE_PARSE;
-            job.items = null; // forces an exception inside the stage
-            job.execute(null);
-            AL_Scan__c s = [SELECT Status__c, Error_Message__c FROM AL_Scan__c WHERE Id = :scan.Id];
-            Assert.areEqual('Failed', s.Status__c);
-            Assert.isNotNull(s.Error_Message__c);
+            AL_ScanJob scanJob = new AL_ScanJob(scan.Id);
+            scanJob.stage = AL_ScanJob.STAGE_PARSE;
+            scanJob.listItems = null; // forces an exception inside the stage
+            scanJob.execute(null);
+            AL_Scan__c updatedScan = [SELECT Status__c, Error_Message__c FROM AL_Scan__c WHERE Id = :scan.Id];
+            Assert.areEqual('Failed', updatedScan.Status__c);
+            Assert.isNotNull(updatedScan.Error_Message__c);
         }
     }
 
@@ -138,7 +147,7 @@ private class AL_ScanJobTest {
             return null;
         }
         public String getRequestId() {
-            return 'req';
+            return 'request';
         }
         public ParentJobResult getResult() {
             return ParentJobResult.UNHANDLED_EXCEPTION;

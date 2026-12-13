@@ -1,102 +1,128 @@
-/** Saved scan data and helpers shared by the finding rules. */
+/**
+ * @description Saved scan data and helpers shared by the finding rules.
+ */
 public with sharing class AL_AnalysisContext {
     public AL_Scan__c scan;
     public String objectApiName;
-    public Set<String> events;
-    public List<AL_Automation__c> automations = new List<AL_Automation__c>();
-    public Map<Id, List<AL_Field_Touch__c>> touchesByAutomation = new Map<Id, List<AL_Field_Touch__c>>();
-    public Map<Id, List<AL_Object_Action__c>> actionsByAutomation = new Map<Id, List<AL_Object_Action__c>>();
-    public Map<String, String> severities = new Map<String, String>();
+    public Set<String> setEvents;
+    public List<AL_Automation__c> listAutomations = new List<AL_Automation__c>();
+    public Map<Id, List<AL_Field_Touch__c>> mapTouchesByAutomationId = new Map<Id, List<AL_Field_Touch__c>>();
+    public Map<Id, List<AL_Object_Action__c>> mapActionsByAutomationId = new Map<Id, List<AL_Object_Action__c>>();
+    public Map<String, String> mapSeveritiesByRuleCode = new Map<String, String>();
     private String currentRule;
 
     private static final Pattern EQ_QUOTED = Pattern.compile('([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:=|==|equals)\\s*[\'"]([^\'"]*)[\'"]');
     private static final Pattern EQ_BOOL = Pattern.compile('(?i)([A-Za-z_][A-Za-z0-9_.]*)\\s*(?:=|==|equals)\\s*(true|false)\\b');
     private static final Pattern ISPICKVAL = Pattern.compile('(?i)ISPICKVAL\\s*\\(\\s*([A-Za-z_][A-Za-z0-9_.]*)\\s*,\\s*[\'"]([^\'"]*)[\'"]\\s*\\)');
 
+    /**
+     * @description Loads the scan, its automations with their touches and actions, and the rule severities.
+     * @param scanId the scan to analyse
+     */
     public AL_AnalysisContext(Id scanId) {
-        scan = [
-            SELECT Id, Object_API_Name__c, Events__c, Previous_Scan__c
-            FROM AL_Scan__c
-            WHERE Id = :scanId
-            WITH USER_MODE
-        ];
-        objectApiName = scan.Object_API_Name__c;
-        events = AL_Util.eventSet(scan.Events__c);
-        automations = [
-            SELECT
-                Id,
-                Name,
-                Type__c,
-                Label__c,
-                Developer_Name__c,
-                Metadata_Id__c,
-                Is_Managed__c,
-                Is_Active__c,
-                Events__c,
-                Phase__c,
-                Phase_Sequence__c,
-                Order_In_Phase__c,
-                Entry_Condition__c,
-                Parse_Confidence__c,
-                (SELECT Id, Object_API_Name__c, Field_API_Name__c, Access__c, Confidence__c, Source_Element__c, Value_Expression__c FROM Field_Touches__r),
-                (SELECT Id, Target_Object__c, Action__c, Confidence__c, Source_Element__c FROM Object_Actions__r)
-            FROM AL_Automation__c
-            WHERE Scan__c = :scanId
-            WITH USER_MODE
-            ORDER BY Phase_Sequence__c ASC NULLS LAST, Order_In_Phase__c ASC NULLS LAST, Label__c ASC
-        ];
-        for (AL_Automation__c a : automations) {
-            touchesByAutomation.put(a.Id, a.Field_Touches__r);
-            actionsByAutomation.put(a.Id, a.Object_Actions__r);
+        scan = AL_ScanSelector.scanById(scanId);
+        if (scan == null) {
+            throw new AL_ScanService.ScanException('Scan not found: ' + scanId);
         }
-        for (AL_Finding_Rule__mdt r : AL_Finding_Rule__mdt.getAll().values()) {
-            severities.put(r.Rule_Code__c, r.Default_Severity__c);
+        objectApiName = scan.Object_API_Name__c;
+        setEvents = AL_Util.eventSet(scan.Events__c);
+        listAutomations = AL_ScanSelector.automationsWithDetails(new Set<Id>{ scanId });
+        for (AL_Automation__c automation : listAutomations) {
+            mapTouchesByAutomationId.put(automation.Id, automation.Field_Touches__r);
+            mapActionsByAutomationId.put(automation.Id, automation.Object_Actions__r);
+        }
+        for (AL_Finding_Rule__mdt ruleRecord : AL_Finding_Rule__mdt.getAll().values()) {
+            mapSeveritiesByRuleCode.put(ruleRecord.Rule_Code__c, ruleRecord.Default_Severity__c);
         }
     }
 
+    /**
+     * @description Sets the rule that newFinding stamps on findings.
+     * @param ruleCode the rule code, such as FIELD_OVERWRITE
+     */
     public void setRule(String ruleCode) {
         currentRule = ruleCode;
     }
 
-    /** Active, readable automations that fire on the event, in execution order. */
+    /**
+     * @description Active automations that fire on the event, in execution order.
+     * @param event Insert, Update, Delete or Undelete
+     * @param includeManaged true to include managed-package automations
+     * @return the automations
+     */
     public List<AL_Automation__c> automationsFor(String event, Boolean includeManaged) {
-        List<AL_Automation__c> result = new List<AL_Automation__c>();
-        for (AL_Automation__c a : automations) {
-            if (a.Is_Active__c && AL_Util.hasEvent(a.Events__c, event) && (includeManaged || !a.Is_Managed__c)) {
-                result.add(a);
+        List<AL_Automation__c> listMatching = new List<AL_Automation__c>();
+        for (AL_Automation__c automation : listAutomations) {
+            if (automation.Is_Active__c && AL_Util.hasEvent(automation.Events__c, event) && (includeManaged || !automation.Is_Managed__c)) {
+                listMatching.add(automation);
             }
         }
-        return result;
+        return listMatching;
     }
 
-    public List<AL_Field_Touch__c> touches(AL_Automation__c a, String access) {
-        List<AL_Field_Touch__c> result = new List<AL_Field_Touch__c>();
-        List<AL_Field_Touch__c> all = touchesByAutomation.get(a.Id);
-        if (all == null) {
-            return result;
+    /**
+     * @description Field touches of one automation on the scanned object.
+     * @param automation the automation
+     * @param access Read or Write
+     * @return the matching touches
+     */
+    public List<AL_Field_Touch__c> touches(AL_Automation__c automation, String access) {
+        List<AL_Field_Touch__c> listMatching = new List<AL_Field_Touch__c>();
+        List<AL_Field_Touch__c> listAllTouches = mapTouchesByAutomationId.get(automation.Id);
+        if (listAllTouches == null) {
+            return listMatching;
         }
-        for (AL_Field_Touch__c t : all) {
-            if (t.Access__c == access && t.Object_API_Name__c != null && t.Object_API_Name__c.equalsIgnoreCase(objectApiName)) {
-                result.add(t);
+        for (AL_Field_Touch__c fieldTouch : listAllTouches) {
+            if (
+                fieldTouch.Access__c == access &&
+                fieldTouch.Object_API_Name__c != null &&
+                fieldTouch.Object_API_Name__c.equalsIgnoreCase(objectApiName)
+            ) {
+                listMatching.add(fieldTouch);
             }
         }
-        return result;
+        return listMatching;
     }
 
-    public List<AL_Object_Action__c> actions(AL_Automation__c a) {
-        List<AL_Object_Action__c> result = actionsByAutomation.get(a.Id);
-        return result == null ? new List<AL_Object_Action__c>() : result;
+    /**
+     * @description DML that one automation does on other objects.
+     * @param automation the automation
+     * @return the actions; empty when none
+     */
+    public List<AL_Object_Action__c> actions(AL_Automation__c automation) {
+        List<AL_Object_Action__c> listActions = mapActionsByAutomationId.get(automation.Id);
+        return listActions == null ? new List<AL_Object_Action__c>() : listActions;
     }
 
-    public String phaseLabel(AL_Automation__c a) {
-        return AL_Phases.label(a.Phase__c);
+    /**
+     * @description Display label of the automation's phase.
+     * @param automation the automation
+     * @return the phase label
+     */
+    public String phaseLabel(AL_Automation__c automation) {
+        return AL_Phases.label(automation.Phase__c);
     }
 
-    /** Stable identity of an automation across scans (Ids change on every scan). */
-    public static String automationKey(AL_Automation__c a) {
-        return a == null ? '' : a.Type__c + '|' + a.Developer_Name__c + '|' + a.Phase__c;
+    /**
+     * @description Stable identity of an automation across scans (Ids change on every scan).
+     * @param automation the automation; null gives an empty key
+     * @return type, developer name and phase joined by |
+     */
+    public static String automationKey(AL_Automation__c automation) {
+        return automation == null ? '' : automation.Type__c + '|' + automation.Developer_Name__c + '|' + automation.Phase__c;
     }
 
+    /**
+     * @description Builds a finding for the current rule, with severity capping and a stable fingerprint.
+     * @param primary the main automation
+     * @param secondary the other automation involved, or null
+     * @param field the field involved, or null
+     * @param event the event, or null
+     * @param message the one-line summary
+     * @param detail the explanation and fix
+     * @param isLikely true when based on best-effort Apex parsing; Critical is lowered to Warning
+     * @return the unsaved finding
+     */
     public AL_Finding__c newFinding(
         AL_Automation__c primary,
         AL_Automation__c secondary,
@@ -104,14 +130,22 @@ public with sharing class AL_AnalysisContext {
         String event,
         String message,
         String detail,
-        Boolean likely
+        Boolean isLikely
     ) {
-        String severity = severities.containsKey(currentRule) ? severities.get(currentRule) : 'Warning';
-        if (likely && severity == 'Critical') {
+        String severity = mapSeveritiesByRuleCode.containsKey(currentRule) ? mapSeveritiesByRuleCode.get(currentRule) : 'Warning';
+        if (isLikely && severity == 'Critical') {
             severity = 'Warning';
         }
         String fingerprint = AL_Util.hash(
-            currentRule + '|' + automationKey(primary) + '|' + automationKey(secondary) + '|' + (field == null ? '' : field.toLowerCase()) + '|' + (event == null ? '' : event)
+            currentRule +
+                '|' +
+                automationKey(primary) +
+                '|' +
+                automationKey(secondary) +
+                '|' +
+                (field == null ? '' : field.toLowerCase()) +
+                '|' +
+                (event == null ? '' : event)
         );
         return new AL_Finding__c(
             Scan__c = scan.Id,
@@ -129,19 +163,22 @@ public with sharing class AL_AnalysisContext {
     }
 
     /**
-     * True when both entry conditions are plain AND conditions that test the same picklist or checkbox for different values.
-     * Anything more complex is treated as "may overlap".
+     * @description True when both entry conditions are plain AND conditions that test the same picklist or
+     * checkbox for different values. Anything more complex is treated as "may overlap".
+     * @param firstAutomation one automation
+     * @param secondAutomation the other automation
+     * @return true when they cannot both run on the same save
      */
-    public Boolean mutuallyExclusive(AL_Automation__c a, AL_Automation__c b) {
-        Map<String, String> ca = equalities(a.Entry_Condition__c);
-        Map<String, String> cb = equalities(b.Entry_Condition__c);
-        for (String field : ca.keySet()) {
-            if (!cb.containsKey(field) || ca.get(field) == cb.get(field)) {
+    public Boolean mutuallyExclusive(AL_Automation__c firstAutomation, AL_Automation__c secondAutomation) {
+        Map<String, String> mapFirstValuesByField = equalities(firstAutomation.Entry_Condition__c);
+        Map<String, String> mapSecondValuesByField = equalities(secondAutomation.Entry_Condition__c);
+        for (String field : mapFirstValuesByField.keySet()) {
+            if (!mapSecondValuesByField.containsKey(field) || mapFirstValuesByField.get(field) == mapSecondValuesByField.get(field)) {
                 continue;
             }
-            Schema.DisplayType t = AL_Schema.fieldType(objectApiName, field);
-            if (t == Schema.DisplayType.PICKLIST || t == Schema.DisplayType.BOOLEAN) {
-                if (!ca.get(field).equals(cb.get(field))) {
+            Schema.DisplayType fieldType = AL_Schema.fieldType(objectApiName, field);
+            if (fieldType == Schema.DisplayType.PICKLIST || fieldType == Schema.DisplayType.BOOLEAN) {
+                if (!mapFirstValuesByField.get(field).equals(mapSecondValuesByField.get(field))) {
                     return true;
                 }
             }
@@ -151,24 +188,30 @@ public with sharing class AL_AnalysisContext {
 
     @TestVisible
     private static Map<String, String> equalities(String condition) {
-        Map<String, String> result = new Map<String, String>();
+        Map<String, String> mapValuesByField = new Map<String, String>();
         if (String.isBlank(condition)) {
-            return result;
+            return mapValuesByField;
         }
-        String upper = condition.toUpperCase();
-        if (upper.contains(' OR ') || upper.contains('OR(') || upper.contains('||') || upper.contains('CUSTOM LOGIC') || upper.contains('\n')) {
-            return result;
+        String upperCondition = condition.toUpperCase();
+        if (
+            upperCondition.contains(' OR ') ||
+            upperCondition.contains('OR(') ||
+            upperCondition.contains('||') ||
+            upperCondition.contains('CUSTOM LOGIC') ||
+            upperCondition.contains('\n')
+        ) {
+            return mapValuesByField;
         }
-        for (Pattern p : new List<Pattern>{ EQ_QUOTED, EQ_BOOL, ISPICKVAL }) {
-            Matcher m = p.matcher(condition);
-            while (m.find()) {
-                String field = m.group(1);
+        for (Pattern conditionPattern : new List<Pattern>{ EQ_QUOTED, EQ_BOOL, ISPICKVAL }) {
+            Matcher conditionMatcher = conditionPattern.matcher(condition);
+            while (conditionMatcher.find()) {
+                String field = conditionMatcher.group(1);
                 if (field.toLowerCase().startsWith('$record.')) {
                     field = field.substring(8);
                 }
-                result.put(field.toLowerCase(), m.group(2).toLowerCase());
+                mapValuesByField.put(field.toLowerCase(), conditionMatcher.group(2).toLowerCase());
             }
         }
-        return result;
+        return mapValuesByField;
     }
 }

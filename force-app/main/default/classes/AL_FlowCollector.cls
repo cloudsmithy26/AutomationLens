@@ -1,14 +1,20 @@
 /**
- * Record-triggered flows and Process Builder processes.
+ * @description Record-triggered flows and Process Builder processes.
  * collect() reads FlowDefinitionView with SOQL (no callout); parse() reads Flow.Metadata through the Tooling API.
  */
 public with sharing class AL_FlowCollector implements AL_Collector {
     public static final String TYPE_FLOW = 'Flow';
     public static final String TYPE_PB = 'Process Builder';
 
+    /**
+     * @description Lists the object's active record-triggered flows and every active Process Builder process.
+     * @param objectApiName API name of the scanned object
+     * @return one source item per flow or process
+     */
     public List<AL_SourceItem> collect(String objectApiName) {
-        List<AL_SourceItem> items = new List<AL_SourceItem>();
-        for (FlowDefinitionView f : [
+        List<AL_SourceItem> listItems = new List<AL_SourceItem>();
+        // Setup metadata is read in system mode: scanning is gated by the AutomationLens permission sets.
+        for (FlowDefinitionView flowDefinition : [
             SELECT
                 ApiName,
                 Label,
@@ -28,10 +34,10 @@ public with sharing class AL_FlowCollector implements AL_Collector {
                 AND TriggerType IN ('RecordBeforeSave', 'RecordAfterSave', 'RecordBeforeDelete')
                 AND TriggerObjectOrEvent.QualifiedApiName = :objectApiName
         ]) {
-            items.add(toItem(f, TYPE_FLOW));
+            listItems.add(toItem(flowDefinition, TYPE_FLOW));
         }
         // Process Builder does not expose its object on FlowDefinitionView: each process is checked in parse().
-        for (FlowDefinitionView f : [
+        for (FlowDefinitionView flowDefinition : [
             SELECT
                 ApiName,
                 Label,
@@ -48,86 +54,98 @@ public with sharing class AL_FlowCollector implements AL_Collector {
             FROM FlowDefinitionView
             WHERE IsActive = TRUE AND ProcessType = 'Workflow'
         ]) {
-            items.add(toItem(f, TYPE_PB));
+            listItems.add(toItem(flowDefinition, TYPE_PB));
         }
-        return items;
+        return listItems;
     }
 
-    private AL_SourceItem toItem(FlowDefinitionView f, String type) {
-        AL_SourceItem item = new AL_SourceItem(type, f.DurableId, f.ApiName, f.Label);
-        item.namespace = f.NamespacePrefix;
-        item.isManaged = String.isNotBlank(f.NamespacePrefix) && f.ManageableState != 'unmanaged';
-        item.lastModified = f.LastModifiedDate;
-        item.lastModifiedBy = f.LastModifiedBy;
-        item.put('versionId', f.ActiveVersionId)
-            .put('triggerType', f.TriggerType)
-            .put('recordTriggerType', f.RecordTriggerType)
-            .put('triggerOrder', f.TriggerOrder)
-            .put('processType', f.ProcessType);
-        return item;
+    private AL_SourceItem toItem(FlowDefinitionView flowDefinition, String automationType) {
+        AL_SourceItem sourceItem = new AL_SourceItem(automationType, flowDefinition.DurableId, flowDefinition.ApiName, flowDefinition.Label);
+        sourceItem.namespace = flowDefinition.NamespacePrefix;
+        sourceItem.isManaged = String.isNotBlank(flowDefinition.NamespacePrefix) && flowDefinition.ManageableState != 'unmanaged';
+        sourceItem.lastModified = flowDefinition.LastModifiedDate;
+        sourceItem.lastModifiedBy = flowDefinition.LastModifiedBy;
+        sourceItem.put('versionId', flowDefinition.ActiveVersionId)
+            .put('triggerType', flowDefinition.TriggerType)
+            .put('recordTriggerType', flowDefinition.RecordTriggerType)
+            .put('triggerOrder', flowDefinition.TriggerOrder)
+            .put('processType', flowDefinition.ProcessType);
+        return sourceItem;
     }
 
-    public AL_ParseResult parse(AL_SourceItem item) {
+    /**
+     * @description Reads the flow's active version and parses it.
+     * @param sourceItem the flow or process found by collect()
+     * @return the automation rows; empty for a process on another object
+     */
+    public AL_ParseResult parse(AL_SourceItem sourceItem) {
         AL_ParseResult result = new AL_ParseResult();
-        if (item.automationType == TYPE_PB) {
-            if (!item.isManaged) {
-                Map<String, Object> md = fetch(item);
-                new AL_FlowParser(item, md).parseProcess(result);
+        if (sourceItem.automationType == TYPE_PB) {
+            if (!sourceItem.isManaged) {
+                new AL_FlowParser(sourceItem, fetch(sourceItem)).parseProcess(result);
             }
             return result;
         }
-        if (item.isManaged) {
-            AL_ParseResult.Entry e = result.add(baseFlowRow(item));
-            e.automation.Parse_Confidence__c = 'Not parsed';
-            e.note('Managed package (' + item.namespace + '): contents are hidden.');
+        if (sourceItem.isManaged) {
+            AL_ParseResult.Entry entry = result.add(baseFlowRow(sourceItem));
+            entry.automation.Parse_Confidence__c = 'Not parsed';
+            entry.note('Managed package (' + sourceItem.namespace + '): contents are hidden.');
             return result;
         }
-        Map<String, Object> md = fetch(item);
-        new AL_FlowParser(item, md).parseRecordTriggered(result);
+        new AL_FlowParser(sourceItem, fetch(sourceItem)).parseRecordTriggered(result);
         return result;
     }
 
-    private Map<String, Object> fetch(AL_SourceItem item) {
-        AL_ToolingClient client = new AL_ToolingClient();
-        String versionId = item.attr('versionId');
-        Map<String, Object> rec;
+    private Map<String, Object> fetch(AL_SourceItem sourceItem) {
+        AL_ToolingClient toolingClient = new AL_ToolingClient();
+        String versionId = sourceItem.attr('versionId');
+        Map<String, Object> mapFlowByField;
         if (versionId != null && versionId.startsWith('301')) {
-            rec = client.queryOne('SELECT Id, Metadata FROM Flow WHERE Id = ' + AL_Util.quote(versionId));
+            mapFlowByField = toolingClient.queryOne('SELECT Id, Metadata FROM Flow WHERE Id = ' + AL_Util.quote(versionId));
         } else {
-            rec = client.queryOne(
-                'SELECT Id, Metadata FROM Flow WHERE DefinitionId = ' + AL_Util.quote(item.sourceId) + ' AND Status = \'Active\''
+            mapFlowByField = toolingClient.queryOne(
+                'SELECT Id, Metadata FROM Flow WHERE DefinitionId = ' + AL_Util.quote(sourceItem.sourceId) + ' AND Status = \'Active\''
             );
         }
-        if (rec == null) {
-            throw new AL_ToolingClient.ToolingException('Active flow version not found for ' + item.developerName);
+        if (mapFlowByField == null) {
+            throw new AL_ToolingClient.ToolingException('Active flow version not found for ' + sourceItem.developerName);
         }
-        item.put('versionId', (String) rec.get('Id'));
-        return (Map<String, Object>) rec.get('Metadata');
+        sourceItem.put('versionId', (String) mapFlowByField.get('Id'));
+        return (Map<String, Object>) mapFlowByField.get('Metadata');
     }
 
-    /** Automation row with events, phase and order taken from FlowDefinitionView. */
-    public static AL_Automation__c baseFlowRow(AL_SourceItem item) {
-        AL_Automation__c a = item.newAutomation();
-        a.Events__c = eventsFor(item.attr('recordTriggerType'));
-        String triggerType = item.attr('triggerType');
+    /**
+     * @description Automation row with events, phase and order taken from FlowDefinitionView.
+     * @param sourceItem the flow
+     * @return the unsaved automation
+     */
+    public static AL_Automation__c baseFlowRow(AL_SourceItem sourceItem) {
+        AL_Automation__c automation = sourceItem.newAutomation();
+        automation.Events__c = eventsFor(sourceItem.attr('recordTriggerType'));
+        String triggerType = sourceItem.attr('triggerType');
         AL_Phases.apply(
-            a,
+            automation,
             triggerType == 'RecordBeforeSave'
                 ? AL_Phases.BEFORE_SAVE_FLOW
                 : triggerType == 'RecordBeforeDelete' ? AL_Phases.BEFORE_DELETE_FLOW : AL_Phases.AFTER_SAVE_FLOW
         );
-        String order = item.attr('triggerOrder');
-        a.Order_In_Phase__c = String.isBlank(order) ? null : Decimal.valueOf(order);
-        String versionId = item.attr('versionId');
+        String triggerOrder = sourceItem.attr('triggerOrder');
+        automation.Order_In_Phase__c = String.isBlank(triggerOrder) ? null : Decimal.valueOf(triggerOrder);
+        String versionId = sourceItem.attr('versionId');
         if (versionId != null && versionId.startsWith('301')) {
-            a.Metadata_Id__c = versionId;
-            a.Setup_URL__c = AL_Util.baseUrl() + '/builder_platform_interaction/flowBuilder.app?flowId=' + versionId;
+            automation.Metadata_Id__c = versionId;
+            automation.Setup_URL__c = AL_Util.baseUrl() + '/builder_platform_interaction/flowBuilder.app?flowId=' + versionId;
         } else {
-            a.Setup_URL__c = AL_Util.baseUrl() + '/lightning/setup/Flows/home';
+            automation.Setup_URL__c = AL_Util.baseUrl() + '/lightning/setup/Flows/home';
         }
-        return a;
+        return automation;
     }
 
+    /**
+     * @description Maps a flow's record trigger type to events.
+     * @param recordTriggerType Create, Update, CreateAndUpdate or Delete
+     * @return a multi-select value such as Insert;Update, or null
+     */
     public static String eventsFor(String recordTriggerType) {
         switch on recordTriggerType {
             when 'Create' {

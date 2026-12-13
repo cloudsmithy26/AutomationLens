@@ -1,49 +1,58 @@
 /**
- * CASCADE_LOOP: an automation on A updates object B, and an automation on B (from the latest completed scan of B)
- * updates A. One hop only.
+ * @description CASCADE_LOOP: an automation on A updates object B, and an automation on B (from the latest
+ * completed scan of B) updates A. One hop only.
  */
 public with sharing class AL_RuleCascadeLoop implements AL_FindingRule {
-    public List<AL_Finding__c> evaluate(AL_AnalysisContext ctx) {
-        List<AL_Finding__c> findings = new List<AL_Finding__c>();
-        Map<String, List<AL_Automation__c>> sourcesByTarget = new Map<String, List<AL_Automation__c>>();
-        for (AL_Automation__c a : ctx.automations) {
-            if (!a.Is_Active__c) {
+    /**
+     * @description Finds A → B → A update loops using the latest completed scan of each target object.
+     * @param analysisContext the scan being analysed
+     * @return one finding per pair of automations that can trigger each other
+     */
+    public List<AL_Finding__c> evaluate(AL_AnalysisContext analysisContext) {
+        List<AL_Finding__c> listFindings = new List<AL_Finding__c>();
+        Map<String, List<AL_Automation__c>> mapSourcesByTarget = new Map<String, List<AL_Automation__c>>();
+        for (AL_Automation__c automation : analysisContext.listAutomations) {
+            if (!automation.Is_Active__c) {
                 continue;
             }
-            for (AL_Object_Action__c act : ctx.actions(a)) {
-                String target = act.Target_Object__c;
-                if (target == null || target.equalsIgnoreCase(ctx.objectApiName) || (act.Action__c != 'Update' && act.Action__c != 'Create')) {
+            for (AL_Object_Action__c objectAction : analysisContext.actions(automation)) {
+                String target = objectAction.Target_Object__c;
+                if (
+                    target == null ||
+                    target.equalsIgnoreCase(analysisContext.objectApiName) ||
+                    (objectAction.Action__c != 'Update' && objectAction.Action__c != 'Create')
+                ) {
                     continue;
                 }
-                String key = target.toLowerCase();
-                if (!sourcesByTarget.containsKey(key)) {
-                    sourcesByTarget.put(key, new List<AL_Automation__c>());
+                String targetKey = target.toLowerCase();
+                if (!mapSourcesByTarget.containsKey(targetKey)) {
+                    mapSourcesByTarget.put(targetKey, new List<AL_Automation__c>());
                 }
-                sourcesByTarget.get(key).add(a);
+                mapSourcesByTarget.get(targetKey).add(automation);
             }
         }
-        if (sourcesByTarget.isEmpty()) {
-            return findings;
+        if (mapSourcesByTarget.isEmpty()) {
+            return listFindings;
         }
 
         // Latest completed scan of each target object.
-        Map<String, Id> latestScan = new Map<String, Id>();
-        for (AL_Scan__c s : [
+        Map<String, Id> mapLatestScanIdsByObject = new Map<String, Id>();
+        for (AL_Scan__c targetScan : [
             SELECT Id, Object_API_Name__c
             FROM AL_Scan__c
-            WHERE Object_API_Name__c IN :sourcesByTarget.keySet() AND Status__c = 'Complete' AND Id != :ctx.scan.Id
+            WHERE Object_API_Name__c IN :mapSourcesByTarget.keySet() AND Status__c = 'Complete' AND Id != :analysisContext.scan.Id
             WITH USER_MODE
             ORDER BY CreatedDate DESC
         ]) {
-            String key = s.Object_API_Name__c.toLowerCase();
-            if (!latestScan.containsKey(key)) {
-                latestScan.put(key, s.Id);
+            String objectKey = targetScan.Object_API_Name__c.toLowerCase();
+            if (!mapLatestScanIdsByObject.containsKey(objectKey)) {
+                mapLatestScanIdsByObject.put(objectKey, targetScan.Id);
             }
         }
-        if (latestScan.isEmpty()) {
-            return findings;
+        if (mapLatestScanIdsByObject.isEmpty()) {
+            return listFindings;
         }
-        List<AL_Automation__c> remote = [
+        List<AL_Automation__c> listRemoteAutomations = [
             SELECT
                 Id,
                 Label__c,
@@ -53,59 +62,63 @@ public with sharing class AL_RuleCascadeLoop implements AL_FindingRule {
                 Scan__r.Object_API_Name__c,
                 (SELECT Target_Object__c, Action__c, Confidence__c, Source_Element__c FROM Object_Actions__r)
             FROM AL_Automation__c
-            WHERE Scan__c IN :latestScan.values() AND Is_Active__c = TRUE
+            WHERE Scan__c IN :mapLatestScanIdsByObject.values() AND Is_Active__c = TRUE
             WITH USER_MODE
         ];
-        Set<String> seen = new Set<String>();
-        for (AL_Automation__c b : remote) {
-            for (AL_Object_Action__c back : b.Object_Actions__r) {
-                if (back.Target_Object__c == null || !back.Target_Object__c.equalsIgnoreCase(ctx.objectApiName)) {
+        Set<String> setSeenPairs = new Set<String>();
+        for (AL_Automation__c remoteAutomation : listRemoteAutomations) {
+            for (AL_Object_Action__c backAction : remoteAutomation.Object_Actions__r) {
+                if (backAction.Target_Object__c == null || !backAction.Target_Object__c.equalsIgnoreCase(analysisContext.objectApiName)) {
                     continue;
                 }
-                if (back.Action__c != 'Update' && back.Action__c != 'Create') {
+                if (backAction.Action__c != 'Update' && backAction.Action__c != 'Create') {
                     continue;
                 }
-                String other = b.Scan__r.Object_API_Name__c;
-                for (AL_Automation__c a : sourcesByTarget.get(other.toLowerCase())) {
-                    String key = a.Id + '|' + b.Id;
-                    if (!seen.add(key)) {
+                String otherObject = remoteAutomation.Scan__r.Object_API_Name__c;
+                for (AL_Automation__c sourceAutomation : mapSourcesByTarget.get(otherObject.toLowerCase())) {
+                    if (!setSeenPairs.add(sourceAutomation.Id + '|' + remoteAutomation.Id)) {
                         continue;
                     }
-                    Boolean likely = back.Confidence__c == 'Likely' || hasLikelyAction(ctx, a, other);
+                    Boolean isLikely =
+                        backAction.Confidence__c == 'Likely' || hasLikelyAction(analysisContext, sourceAutomation, otherObject);
                     String message =
-                        ctx.objectApiName +
+                        analysisContext.objectApiName +
                         ' → ' +
-                        other +
+                        otherObject +
                         ' → ' +
-                        ctx.objectApiName +
+                        analysisContext.objectApiName +
                         ': recursion risk (' +
-                        a.Label__c +
+                        sourceAutomation.Label__c +
                         ', then ' +
-                        b.Label__c +
+                        remoteAutomation.Label__c +
                         ')';
                     String detail =
-                        a.Label__c +
+                        sourceAutomation.Label__c +
                         ' changes ' +
-                        other +
+                        otherObject +
                         ' records, and ' +
-                        b.Label__c +
+                        remoteAutomation.Label__c +
                         ' (scanned on ' +
-                        other +
+                        otherObject +
                         ') changes ' +
-                        ctx.objectApiName +
+                        analysisContext.objectApiName +
                         ' records in ' +
-                        back.Source_Element__c +
+                        backAction.Source_Element__c +
                         '.\nEach save can start the other again. Add entry criteria that stop the second pass, or a recursion guard in Apex.';
-                    findings.add(ctx.newFinding(a, b, null, null, message, detail, likely));
+                    listFindings.add(analysisContext.newFinding(sourceAutomation, remoteAutomation, null, null, message, detail, isLikely));
                 }
             }
         }
-        return findings;
+        return listFindings;
     }
 
-    private static Boolean hasLikelyAction(AL_AnalysisContext ctx, AL_Automation__c a, String target) {
-        for (AL_Object_Action__c act : ctx.actions(a)) {
-            if (act.Target_Object__c != null && act.Target_Object__c.equalsIgnoreCase(target) && act.Confidence__c == 'Likely') {
+    private static Boolean hasLikelyAction(AL_AnalysisContext analysisContext, AL_Automation__c automation, String target) {
+        for (AL_Object_Action__c objectAction : analysisContext.actions(automation)) {
+            if (
+                objectAction.Target_Object__c != null &&
+                objectAction.Target_Object__c.equalsIgnoreCase(target) &&
+                objectAction.Confidence__c == 'Likely'
+            ) {
                 return true;
             }
         }

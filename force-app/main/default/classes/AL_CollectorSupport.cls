@@ -1,6 +1,12 @@
-/** Helpers shared by collectors. */
+/**
+ * @description Helpers shared by collectors.
+ */
 public with sharing class AL_CollectorSupport {
-    /** Tooling API dates come back as ISO strings such as 2026-12-13T19:44:57.000+0000. */
+    /**
+     * @description Converts a Tooling API date, an ISO string such as 2026-12-13T19:44:57.000+0000.
+     * @param value a Datetime or an ISO date string
+     * @return the Datetime, or null when it cannot be read
+     */
     public static Datetime toDatetime(Object value) {
         if (value == null) {
             return null;
@@ -9,29 +15,35 @@ public with sharing class AL_CollectorSupport {
             return (Datetime) value;
         }
         try {
-            String s = String.valueOf(value).replace('+0000', 'Z');
-            return (Datetime) JSON.deserialize('"' + s + '"', Datetime.class);
-        } catch (Exception e) {
+            String isoText = String.valueOf(value).replace('+0000', 'Z');
+            return (Datetime) JSON.deserialize('"' + isoText + '"', Datetime.class);
+        } catch (JSONException parseException) {
+            // A missing modified date only hides "last modified" in the UI; it never stops a scan.
             return null;
         }
     }
 
-    /** Row for a source that failed to parse, so it is still shown and never silently dropped. */
-    public static AL_ParseResult.Entry notParsed(AL_SourceItem item, String reason) {
+    /**
+     * @description Row for a source that failed to parse, so it is still shown and never silently dropped.
+     * @param sourceItem the source that failed
+     * @param reason why parsing failed
+     * @return the entry holding the "Not parsed" automation
+     */
+    public static AL_ParseResult.Entry notParsed(AL_SourceItem sourceItem, String reason) {
         AL_ParseResult holder = new AL_ParseResult();
-        AL_Automation__c a = item.newAutomation();
-        a.Parse_Confidence__c = 'Not parsed';
-        String phase = defaultPhase(item.automationType);
+        AL_Automation__c automation = sourceItem.newAutomation();
+        automation.Parse_Confidence__c = 'Not parsed';
+        String phase = defaultPhase(sourceItem.automationType);
         if (phase != null) {
-            AL_Phases.apply(a, phase);
+            AL_Phases.apply(automation, phase);
         }
-        AL_ParseResult.Entry e = holder.add(a);
-        e.note('Could not parse: ' + reason);
-        return e;
+        AL_ParseResult.Entry entry = holder.add(automation);
+        entry.note('Could not parse: ' + reason);
+        return entry;
     }
 
-    private static String defaultPhase(String type) {
-        switch on type {
+    private static String defaultPhase(String automationType) {
+        switch on automationType {
             when 'Flow' {
                 return AL_Phases.AFTER_SAVE_FLOW;
             }

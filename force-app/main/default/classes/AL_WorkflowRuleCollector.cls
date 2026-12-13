@@ -1,146 +1,181 @@
 /**
- * Workflow rules: criteria fields are reads, field updates are writes (with the value or formula),
+ * @description Workflow rules: criteria fields are reads, field updates are writes (with the value or formula),
  * outbound messages and tasks are object actions.
  */
 public with sharing class AL_WorkflowRuleCollector implements AL_Collector {
     public static final String TYPE_WF = 'Workflow Rule';
 
+    /**
+     * @description Lists the object's workflow rules, with the Ids of all its field updates.
+     * @param objectApiName API name of the scanned object
+     * @return one source item per rule
+     */
     public List<AL_SourceItem> collect(String objectApiName) {
-        String tableIds = AL_Util.inList(AL_Schema.tableEnumOrIds(objectApiName));
-        AL_ToolingClient client = new AL_ToolingClient();
-        List<Map<String, Object>> rules = client.query(
+        String tableIdList = AL_Util.inList(AL_Schema.tableEnumOrIds(objectApiName));
+        AL_ToolingClient toolingClient = new AL_ToolingClient();
+        List<Map<String, Object>> listRules = toolingClient.query(
             'SELECT Id, Name, TableEnumOrId, NamespacePrefix, ManageableState, LastModifiedDate, LastModifiedBy.Name ' +
                 'FROM WorkflowRule WHERE TableEnumOrId IN ' +
-                tableIds
+                tableIdList
         );
-        List<AL_SourceItem> items = new List<AL_SourceItem>();
-        if (rules.isEmpty()) {
-            return items;
+        List<AL_SourceItem> listItems = new List<AL_SourceItem>();
+        if (listRules.isEmpty()) {
+            return listItems;
         }
-        Map<String, String> fieldUpdates = new Map<String, String>();
-        for (Map<String, Object> fu : client.query('SELECT Id, Name FROM WorkflowFieldUpdate WHERE SourceTableEnumOrId IN ' + tableIds)) {
-            fieldUpdates.put(((String) fu.get('Name')).toLowerCase(), (String) fu.get('Id'));
+        Map<String, String> mapFieldUpdateIdsByName = new Map<String, String>();
+        for (Map<String, Object> mapFieldUpdateByField : toolingClient.query(
+            'SELECT Id, Name FROM WorkflowFieldUpdate WHERE SourceTableEnumOrId IN ' + tableIdList
+        )) {
+            mapFieldUpdateIdsByName.put(((String) mapFieldUpdateByField.get('Name')).toLowerCase(), (String) mapFieldUpdateByField.get('Id'));
         }
-        String fieldUpdateJson = JSON.serialize(fieldUpdates);
-        for (Map<String, Object> r : rules) {
-            AL_SourceItem item = new AL_SourceItem(TYPE_WF, (String) r.get('Id'), (String) r.get('Name'), (String) r.get('Name'));
-            item.namespace = (String) r.get('NamespacePrefix');
-            item.isManaged = String.isNotBlank(item.namespace) && r.get('ManageableState') != 'unmanaged';
-            item.lastModified = AL_CollectorSupport.toDatetime(r.get('LastModifiedDate'));
-            item.lastModifiedBy = AL_Json.str(r, 'LastModifiedBy.Name');
-            item.put('fieldUpdates', fieldUpdateJson);
-            items.add(item);
+        String fieldUpdateJson = JSON.serialize(mapFieldUpdateIdsByName);
+        for (Map<String, Object> mapRuleByField : listRules) {
+            String ruleName = (String) mapRuleByField.get('Name');
+            AL_SourceItem sourceItem = new AL_SourceItem(TYPE_WF, (String) mapRuleByField.get('Id'), ruleName, ruleName);
+            sourceItem.namespace = (String) mapRuleByField.get('NamespacePrefix');
+            sourceItem.isManaged = String.isNotBlank(sourceItem.namespace) && mapRuleByField.get('ManageableState') != 'unmanaged';
+            sourceItem.lastModified = AL_CollectorSupport.toDatetime(mapRuleByField.get('LastModifiedDate'));
+            sourceItem.lastModifiedBy = AL_Json.str(mapRuleByField, 'LastModifiedBy.Name');
+            sourceItem.put('fieldUpdates', fieldUpdateJson);
+            listItems.add(sourceItem);
         }
-        return items;
+        return listItems;
     }
 
-    public AL_ParseResult parse(AL_SourceItem item) {
+    /**
+     * @description Reads the rule's criteria and actions.
+     * @param sourceItem the rule found by collect()
+     * @return the automation with its reads, writes and actions
+     */
+    public AL_ParseResult parse(AL_SourceItem sourceItem) {
         AL_ParseResult result = new AL_ParseResult();
-        AL_Automation__c a = item.newAutomation();
-        AL_Phases.apply(a, AL_Phases.WORKFLOW_RULES);
-        a.Setup_URL__c = AL_Util.baseUrl() + '/lightning/setup/WorkflowRules/page?address=%2F' + item.sourceId;
-        a.Events__c = 'Insert;Update';
-        AL_ParseResult.Entry e = result.add(a);
-        if (item.isManaged) {
-            a.Parse_Confidence__c = 'Not parsed';
-            e.note('Managed package (' + item.namespace + '): contents are hidden.');
+        AL_Automation__c automation = sourceItem.newAutomation();
+        AL_Phases.apply(automation, AL_Phases.WORKFLOW_RULES);
+        automation.Setup_URL__c = AL_Util.baseUrl() + '/lightning/setup/WorkflowRules/page?address=%2F' + sourceItem.sourceId;
+        automation.Events__c = 'Insert;Update';
+        AL_ParseResult.Entry entry = result.add(automation);
+        if (sourceItem.isManaged) {
+            automation.Parse_Confidence__c = 'Not parsed';
+            entry.note('Managed package (' + sourceItem.namespace + '): contents are hidden.');
             return result;
         }
-        String obj = item.objectApiName;
-        AL_ToolingClient client = new AL_ToolingClient();
-        Map<String, Object> md = client.metadata('WorkflowRule', item.sourceId);
-        a.Is_Active__c = AL_Json.bool(md, 'active');
-        a.Events__c = 'onCreateOnly'.equals(AL_Json.str(md, 'triggerType')) ? 'Insert' : 'Insert;Update';
+        String objectName = sourceItem.objectApiName;
+        AL_ToolingClient toolingClient = new AL_ToolingClient();
+        Map<String, Object> mapMetadataByKey = toolingClient.metadata('WorkflowRule', sourceItem.sourceId);
+        automation.Is_Active__c = AL_Json.bool(mapMetadataByKey, 'active');
+        automation.Events__c = 'onCreateOnly'.equals(AL_Json.str(mapMetadataByKey, 'triggerType')) ? 'Insert' : 'Insert;Update';
 
         // Criteria
-        List<String> conds = new List<String>();
-        for (Map<String, Object> ci : AL_Json.maps(md, 'criteriaItems')) {
-            String field = stripObject((String) ci.get('field'), obj);
-            conds.add(field + ' ' + ci.get('operation') + ' ' + (ci.get('value') == null ? '' : '\'' + ci.get('value') + '\''));
-            e.touchPath(obj, field, 'Read', 'Certain', 'Rule criteria', null);
+        List<String> listConditions = new List<String>();
+        for (Map<String, Object> mapCriteriaByKey : AL_Json.maps(mapMetadataByKey, 'criteriaItems')) {
+            String field = stripObject((String) mapCriteriaByKey.get('field'), objectName);
+            listConditions.add(
+                field +
+                    ' ' +
+                    mapCriteriaByKey.get('operation') +
+                    ' ' +
+                    (mapCriteriaByKey.get('value') == null ? '' : '\'' + mapCriteriaByKey.get('value') + '\'')
+            );
+            entry.touchPath(objectName, field, 'Read', 'Certain', 'Rule criteria', null);
         }
-        String formula = AL_Json.str(md, 'formula');
+        String formula = AL_Json.str(mapMetadataByKey, 'formula');
         if (String.isNotBlank(formula)) {
-            a.Entry_Condition__c = formula;
-            AL_FormulaParser.addReads(e, obj, formula, 'Rule criteria');
-        } else if (!conds.isEmpty()) {
-            String logic = AL_Json.str(md, 'booleanFilter');
-            a.Entry_Condition__c = logic == null ? String.join(conds, ' AND ') : 'Custom logic ' + logic + ': ' + String.join(conds, '; ');
+            automation.Entry_Condition__c = formula;
+            AL_FormulaParser.addReads(entry, objectName, formula, 'Rule criteria');
+        } else if (!listConditions.isEmpty()) {
+            String booleanFilter = AL_Json.str(mapMetadataByKey, 'booleanFilter');
+            automation.Entry_Condition__c = booleanFilter == null
+                ? String.join(listConditions, ' AND ')
+                : 'Custom logic ' + booleanFilter + ': ' + String.join(listConditions, '; ');
         }
-        String triggerType = AL_Json.str(md, 'triggerType');
-        if (triggerType == 'onCreateOrTriggeringUpdate') {
-            a.Entry_Condition__c = AL_Util.appendLine(a.Entry_Condition__c, '(created, and every time edited to subsequently meet criteria)', 32000);
+        if (AL_Json.str(mapMetadataByKey, 'triggerType') == 'onCreateOrTriggeringUpdate') {
+            automation.Entry_Condition__c = AL_Util.appendLine(
+                automation.Entry_Condition__c,
+                '(created, and every time edited to subsequently meet criteria)',
+                32000
+            );
         }
 
         // Actions, immediate and time-dependent
-        Map<String, String> fieldUpdates = item.attr('fieldUpdates') == null
+        Map<String, String> mapFieldUpdateIdsByName = sourceItem.attr('fieldUpdates') == null
             ? new Map<String, String>()
-            : (Map<String, String>) JSON.deserialize(item.attr('fieldUpdates'), Map<String, String>.class);
-        List<Map<String, Object>> actions = AL_Json.maps(md, 'actions');
-        for (Map<String, Object> tt : AL_Json.maps(md, 'workflowTimeTriggers')) {
-            for (Map<String, Object> act : AL_Json.maps(tt, 'actions')) {
-                act.put('timeTrigger', tt.get('timeLength') + ' ' + tt.get('workflowTimeTriggerUnit') + ' from ' + tt.get('offsetFromField'));
-                actions.add(act);
+            : (Map<String, String>) JSON.deserialize(sourceItem.attr('fieldUpdates'), Map<String, String>.class);
+        List<Map<String, Object>> listActions = AL_Json.maps(mapMetadataByKey, 'actions');
+        for (Map<String, Object> mapTimeTriggerByKey : AL_Json.maps(mapMetadataByKey, 'workflowTimeTriggers')) {
+            for (Map<String, Object> mapActionByKey : AL_Json.maps(mapTimeTriggerByKey, 'actions')) {
+                mapActionByKey.put(
+                    'timeTrigger',
+                    mapTimeTriggerByKey.get('timeLength') +
+                        ' ' +
+                        mapTimeTriggerByKey.get('workflowTimeTriggerUnit') +
+                        ' from ' +
+                        mapTimeTriggerByKey.get('offsetFromField')
+                );
+                listActions.add(mapActionByKey);
             }
         }
-        for (Map<String, Object> act : actions) {
-            String name = (String) act.get('name');
-            String type = (String) act.get('type');
-            String source = name + (act.get('timeTrigger') == null ? '' : ' (time trigger: ' + act.get('timeTrigger') + ')');
-            if (type == 'FieldUpdate') {
-                handleFieldUpdate(e, client, obj, name, source, fieldUpdates);
-            } else if (type == 'OutboundMessage') {
-                e.action('External system', 'Outbound Message', 'Certain', source);
-            } else if (type == 'Task') {
-                e.action('Task', 'Create', 'Certain', source);
-            } else if (type == 'Alert') {
-                e.note('Sends email alert ' + name + '.');
+        for (Map<String, Object> mapActionByKey : listActions) {
+            String actionName = (String) mapActionByKey.get('name');
+            String actionType = (String) mapActionByKey.get('type');
+            String source = actionName + (mapActionByKey.get('timeTrigger') == null ? '' : ' (time trigger: ' + mapActionByKey.get('timeTrigger') + ')');
+            if (actionType == 'FieldUpdate') {
+                handleFieldUpdate(entry, toolingClient, objectName, actionName, source, mapFieldUpdateIdsByName);
+            } else if (actionType == 'OutboundMessage') {
+                entry.action('External system', 'Outbound Message', 'Certain', source);
+            } else if (actionType == 'Task') {
+                entry.action('Task', 'Create', 'Certain', source);
+            } else if (actionType == 'Alert') {
+                entry.note('Sends email alert ' + actionName + '.');
             }
         }
         return result;
     }
 
+    /**
+     * Reads one field update. Tooling queries that return Metadata accept one record per query,
+     * so each field update is its own callout; a rule has only a few.
+     */
     private void handleFieldUpdate(
-        AL_ParseResult.Entry e,
-        AL_ToolingClient client,
-        String obj,
-        String name,
+        AL_ParseResult.Entry entry,
+        AL_ToolingClient toolingClient,
+        String objectName,
+        String actionName,
         String source,
-        Map<String, String> fieldUpdates
+        Map<String, String> mapFieldUpdateIdsByName
     ) {
-        String fuId = fieldUpdates.get(name == null ? '' : name.toLowerCase());
-        if (fuId == null && name != null) {
-            fuId = fieldUpdates.get(name.replace('_', ' ').toLowerCase());
+        String fieldUpdateId = mapFieldUpdateIdsByName.get(actionName == null ? '' : actionName.toLowerCase());
+        if (fieldUpdateId == null && actionName != null) {
+            fieldUpdateId = mapFieldUpdateIdsByName.get(actionName.replace('_', ' ').toLowerCase());
         }
-        if (fuId == null) {
-            e.note('Field update ' + name + ' not found.');
+        if (fieldUpdateId == null) {
+            entry.note('Field update ' + actionName + ' not found.');
             return;
         }
-        Map<String, Object> fu = client.metadata('WorkflowFieldUpdate', fuId);
-        String field = AL_Json.str(fu, 'field');
-        String targetObject = AL_Json.str(fu, 'targetObject');
-        if (String.isNotBlank(targetObject) && !targetObject.equalsIgnoreCase(obj)) {
-            AL_Schema.Resolved parent = AL_Schema.resolvePath(obj, targetObject + '.Id');
-            e.action(parent == null || parent.unknown ? targetObject : parent.objectName, 'Update', 'Certain', source);
+        Map<String, Object> mapFieldUpdateByKey = toolingClient.metadata('WorkflowFieldUpdate', fieldUpdateId);
+        String field = AL_Json.str(mapFieldUpdateByKey, 'field');
+        String targetObject = AL_Json.str(mapFieldUpdateByKey, 'targetObject');
+        if (String.isNotBlank(targetObject) && !targetObject.equalsIgnoreCase(objectName)) {
+            AL_Schema.Resolved parentField = AL_Schema.resolvePath(objectName, targetObject + '.Id');
+            entry.action(parentField == null || parentField.unknown ? targetObject : parentField.objectName, 'Update', 'Certain', source);
             return;
         }
-        e.touchPath(obj, field, 'Write', 'Certain', source, fieldUpdateValue(fu));
+        entry.touchPath(objectName, field, 'Write', 'Certain', source, fieldUpdateValue(mapFieldUpdateByKey));
     }
 
-    private static String fieldUpdateValue(Map<String, Object> fu) {
-        String op = AL_Json.str(fu, 'operation');
-        switch on op {
+    private static String fieldUpdateValue(Map<String, Object> mapFieldUpdateByKey) {
+        String operation = AL_Json.str(mapFieldUpdateByKey, 'operation');
+        switch on operation {
             when 'Literal' {
-                return AL_Json.str(fu, 'literalValue');
+                return AL_Json.str(mapFieldUpdateByKey, 'literalValue');
             }
             when 'Formula' {
-                return AL_Json.str(fu, 'formula');
+                return AL_Json.str(mapFieldUpdateByKey, 'formula');
             }
             when 'Null' {
                 return 'null';
             }
             when 'LookupValue' {
-                return AL_Json.str(fu, 'lookupValue');
+                return AL_Json.str(mapFieldUpdateByKey, 'lookupValue');
             }
             when 'NextValue' {
                 return 'Next picklist value';
@@ -149,14 +184,14 @@ public with sharing class AL_WorkflowRuleCollector implements AL_Collector {
                 return 'Previous picklist value';
             }
             when else {
-                return op;
+                return operation;
             }
         }
     }
 
-    private static String stripObject(String field, String obj) {
-        if (field != null && field.toLowerCase().startsWith(obj.toLowerCase() + '.')) {
-            return field.substring(obj.length() + 1);
+    private static String stripObject(String field, String objectName) {
+        if (field != null && field.toLowerCase().startsWith(objectName.toLowerCase() + '.')) {
+            return field.substring(objectName.length() + 1);
         }
         return field;
     }

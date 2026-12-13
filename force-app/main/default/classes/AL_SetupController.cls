@@ -1,5 +1,5 @@
 /**
- * Backs the AutomationLens Setup tab.
+ * @description Backs the AutomationLens Setup tab.
  *
  * The External Credential (AL_Self_EC) and Named Credential (AL_Self) ship with the package
  * pointing at login.salesforce.com. This class points them at this org and saves the
@@ -18,6 +18,9 @@ public with sharing class AL_SetupController {
     @TestVisible
     private static Gateway gateway = new Gateway();
 
+    /**
+     * @description State of the packaged credentials.
+     */
     public class SetupState {
         @AuraEnabled public String orgUrl;
         @AuraEnabled public String tokenEndpoint;
@@ -31,19 +34,26 @@ public with sharing class AL_SetupController {
         @AuraEnabled public String message;
     }
 
+    /**
+     * @description Outcome of one setup step, with advice when it failed.
+     */
     public class StepResult {
         @AuraEnabled public Boolean ok;
         @AuraEnabled public Boolean changed = false;
         @AuraEnabled public String detail;
         @AuraEnabled public String advice;
 
-        StepResult(Boolean ok, String detail, String advice) {
-            this.ok = ok;
+        StepResult(Boolean succeeded, String detail, String advice) {
+            this.ok = succeeded;
             this.detail = detail;
             this.advice = advice;
         }
     }
 
+    /**
+     * @description Current state of the packaged credentials, for the Setup tab checklist.
+     * @return the state; message is set when the credentials cannot be read
+     */
     @AuraEnabled
     public static SetupState getState() {
         SetupState state = new SetupState();
@@ -58,13 +68,17 @@ public with sharing class AL_SetupController {
             state.urlReady = sameUrl(gateway.namedCredentialUrl(state.namedCredential), state.orgUrl);
             state.tokenReady = sameUrl(gateway.tokenUrl(state.externalCredential), state.tokenEndpoint);
             state.secretSaved = gateway.hasSecret(state.externalCredential, PRINCIPAL);
-        } catch (Exception e) {
-            state.message = e.getMessage();
+        } catch (Exception readException) {
+            // Shown on the Setup tab, for example when AL_Self was not deployed.
+            state.message = readException.getMessage();
         }
         return state;
     }
 
-    /** Step A: Named Credential URL = this org's My Domain URL. */
+    /**
+     * @description Step A: points the Named Credential at this org's My Domain URL.
+     * @return the step result
+     */
     @AuraEnabled
     public static StepResult setNamedCredentialUrl() {
         String namedCredential = AL_Settings.namedCredential();
@@ -77,12 +91,15 @@ public with sharing class AL_SetupController {
             StepResult result = new StepResult(true, 'Named Credential now points to ' + orgUrl + '.', null);
             result.changed = true;
             return result;
-        } catch (Exception e) {
-            return writeFailed(e);
+        } catch (Exception writeException) {
+            return writeFailed(writeException);
         }
     }
 
-    /** Step B: External Credential token endpoint = this org's OAuth token URL. */
+    /**
+     * @description Step B: sets the External Credential's token endpoint to this org's OAuth token URL.
+     * @return the step result
+     */
     @AuraEnabled
     public static StepResult setTokenEndpoint() {
         String tokenEndpoint = AL_Util.baseUrl() + '/services/oauth2/token';
@@ -95,12 +112,17 @@ public with sharing class AL_SetupController {
             StepResult result = new StepResult(true, 'Token endpoint set to ' + tokenEndpoint + '.', null);
             result.changed = true;
             return result;
-        } catch (Exception e) {
-            return writeFailed(e);
+        } catch (Exception writeException) {
+            return writeFailed(writeException);
         }
     }
 
-    /** Step C: save the External Client App's consumer key and secret on the Admin principal. */
+    /**
+     * @description Step C: saves the External Client App's consumer key and secret on the Admin principal.
+     * @param clientId the consumer key
+     * @param clientSecret the consumer secret
+     * @return the step result
+     */
     @AuraEnabled
     public static StepResult saveClientCredentials(String clientId, String clientSecret) {
         if (String.isBlank(clientId) || String.isBlank(clientSecret)) {
@@ -114,12 +136,15 @@ public with sharing class AL_SetupController {
             StepResult result = new StepResult(true, 'Consumer key and secret saved.', null);
             result.changed = true;
             return result;
-        } catch (Exception e) {
-            return writeFailed(e);
+        } catch (Exception writeException) {
+            return writeFailed(writeException);
         }
     }
 
-    /** Step D: one Tooling API query through the Named Credential, with a diagnosis on failure. */
+    /**
+     * @description Step D: one Tooling API query through the Named Credential, with a diagnosis on failure.
+     * @return the step result
+     */
     @AuraEnabled
     public static StepResult testConnection() {
         HttpRequest request = new HttpRequest();
@@ -131,8 +156,8 @@ public with sharing class AL_SetupController {
         HttpResponse response;
         try {
             response = new Http().send(request);
-        } catch (Exception e) {
-            return diagnoseException(e.getMessage());
+        } catch (Exception calloutException) {
+            return diagnoseException(calloutException.getMessage());
         }
         return diagnoseStatus(response.getStatusCode(), response.getStatus(), response.getHeader('Location'));
     }
@@ -177,8 +202,8 @@ public with sharing class AL_SetupController {
         return new StepResult(false, 'HTTP ' + statusCode + ' ' + status, 'Unexpected response from the Tooling API.');
     }
 
-    private static StepResult writeFailed(Exception e) {
-        return new StepResult(false, e.getMessage(),
+    private static StepResult writeFailed(Exception writeException) {
+        return new StepResult(false, writeException.getMessage(),
             'Run setup as a System Administrator (Customize Application and Manage Named Credentials).');
     }
 
@@ -192,39 +217,61 @@ public with sharing class AL_SetupController {
             && left.removeEnd('/').equalsIgnoreCase(right.removeEnd('/'));
     }
 
-    /** Thin wrapper over ConnectApi.NamedCredentials so tests can replace it. */
+    /**
+     * @description Thin wrapper over ConnectApi.NamedCredentials so tests can replace it.
+     */
     public virtual class Gateway {
+        /**
+         * @description URL of a Named Credential.
+         * @param namedCredential the developer name
+         * @return the callout URL
+         */
         public virtual String namedCredentialUrl(String namedCredential) {
             return ConnectApi.NamedCredentials.getNamedCredential(namedCredential).calloutUrl;
         }
 
+        /**
+         * @description External Credential linked to a Named Credential.
+         * @param namedCredential the developer name
+         * @return the first linked External Credential, or null
+         */
         public virtual String externalCredentialName(String namedCredential) {
-            List<ConnectApi.ExternalCredential> linked =
+            List<ConnectApi.ExternalCredential> listLinked =
                 ConnectApi.NamedCredentials.getNamedCredential(namedCredential).externalCredentials;
-            return linked == null || linked.isEmpty() ? null : linked[0].developerName;
+            return listLinked == null || listLinked.isEmpty() ? null : listLinked[0].developerName;
         }
 
+        /**
+         * @description Sets a Named Credential's URL, keeping its other settings.
+         * @param namedCredential the developer name
+         * @param url the new URL
+         */
         public virtual void updateNamedCredentialUrl(String namedCredential, String url) {
-            ConnectApi.NamedCredential current = ConnectApi.NamedCredentials.getNamedCredential(namedCredential);
-            ConnectApi.NamedCredentialInput input = new ConnectApi.NamedCredentialInput();
-            input.developerName = current.developerName;
-            input.masterLabel = current.masterLabel;
-            input.type = current.type;
-            input.calloutUrl = url;
-            input.externalCredentials = new List<ConnectApi.ExternalCredentialInput>();
-            for (ConnectApi.ExternalCredential linked : current.externalCredentials) {
-                ConnectApi.ExternalCredentialInput reference = new ConnectApi.ExternalCredentialInput();
-                reference.developerName = linked.developerName;
-                input.externalCredentials.add(reference);
+            ConnectApi.NamedCredential currentCredential = ConnectApi.NamedCredentials.getNamedCredential(namedCredential);
+            ConnectApi.NamedCredentialInput credentialInput = new ConnectApi.NamedCredentialInput();
+            credentialInput.developerName = currentCredential.developerName;
+            credentialInput.masterLabel = currentCredential.masterLabel;
+            credentialInput.type = currentCredential.type;
+            credentialInput.calloutUrl = url;
+            credentialInput.externalCredentials = new List<ConnectApi.ExternalCredentialInput>();
+            for (ConnectApi.ExternalCredential linkedCredential : currentCredential.externalCredentials) {
+                ConnectApi.ExternalCredentialInput credentialReference = new ConnectApi.ExternalCredentialInput();
+                credentialReference.developerName = linkedCredential.developerName;
+                credentialInput.externalCredentials.add(credentialReference);
             }
-            ConnectApi.NamedCredentialCalloutOptionsInput options = new ConnectApi.NamedCredentialCalloutOptionsInput();
-            options.generateAuthorizationHeader = current.calloutOptions.generateAuthorizationHeader;
-            options.allowMergeFieldsInHeader = current.calloutOptions.allowMergeFieldsInHeader;
-            options.allowMergeFieldsInBody = current.calloutOptions.allowMergeFieldsInBody;
-            input.calloutOptions = options;
-            ConnectApi.NamedCredentials.updateNamedCredential(namedCredential, input);
+            ConnectApi.NamedCredentialCalloutOptionsInput calloutOptions = new ConnectApi.NamedCredentialCalloutOptionsInput();
+            calloutOptions.generateAuthorizationHeader = currentCredential.calloutOptions.generateAuthorizationHeader;
+            calloutOptions.allowMergeFieldsInHeader = currentCredential.calloutOptions.allowMergeFieldsInHeader;
+            calloutOptions.allowMergeFieldsInBody = currentCredential.calloutOptions.allowMergeFieldsInBody;
+            credentialInput.calloutOptions = calloutOptions;
+            ConnectApi.NamedCredentials.updateNamedCredential(namedCredential, credentialInput);
         }
 
+        /**
+         * @description Token endpoint of an External Credential.
+         * @param externalCredential the developer name
+         * @return the AuthProviderUrl parameter, or null
+         */
         public virtual String tokenUrl(String externalCredential) {
             for (ConnectApi.ExternalCredentialParameter parameter :
                     ConnectApi.NamedCredentials.getExternalCredential(externalCredential).parameters) {
@@ -235,61 +282,80 @@ public with sharing class AL_SetupController {
             return null;
         }
 
+        /**
+         * @description Sets an External Credential's token endpoint, keeping its principals and their access.
+         * @param externalCredential the developer name
+         * @param url the new token endpoint
+         */
         public virtual void updateTokenUrl(String externalCredential, String url) {
-            ConnectApi.ExternalCredential current = ConnectApi.NamedCredentials.getExternalCredential(externalCredential);
-            ConnectApi.ExternalCredentialInput input = new ConnectApi.ExternalCredentialInput();
-            input.developerName = current.developerName;
-            input.masterLabel = current.masterLabel;
-            input.authenticationProtocol = current.authenticationProtocol;
-            input.authenticationProtocolVariant = current.authenticationProtocolVariant;
-            input.parameters = new List<ConnectApi.ExternalCredentialParameterInput>();
-            for (ConnectApi.ExternalCredentialParameter parameter : current.parameters) {
-                ConnectApi.ExternalCredentialParameterInput copy = new ConnectApi.ExternalCredentialParameterInput();
-                copy.parameterName = parameter.parameterName;
-                copy.parameterType = parameter.parameterType;
-                copy.parameterValue = parameter.parameterType == ConnectApi.ExternalCredentialParameterType.AuthProviderUrl
+            ConnectApi.ExternalCredential currentCredential = ConnectApi.NamedCredentials.getExternalCredential(externalCredential);
+            ConnectApi.ExternalCredentialInput credentialInput = new ConnectApi.ExternalCredentialInput();
+            credentialInput.developerName = currentCredential.developerName;
+            credentialInput.masterLabel = currentCredential.masterLabel;
+            credentialInput.authenticationProtocol = currentCredential.authenticationProtocol;
+            credentialInput.authenticationProtocolVariant = currentCredential.authenticationProtocolVariant;
+            credentialInput.parameters = new List<ConnectApi.ExternalCredentialParameterInput>();
+            for (ConnectApi.ExternalCredentialParameter parameter : currentCredential.parameters) {
+                ConnectApi.ExternalCredentialParameterInput parameterCopy = new ConnectApi.ExternalCredentialParameterInput();
+                parameterCopy.parameterName = parameter.parameterName;
+                parameterCopy.parameterType = parameter.parameterType;
+                parameterCopy.parameterValue = parameter.parameterType == ConnectApi.ExternalCredentialParameterType.AuthProviderUrl
                     ? url : parameter.parameterValue;
-                input.parameters.add(copy);
+                credentialInput.parameters.add(parameterCopy);
             }
             // Principal access from permission sets is kept by the update.
-            input.principals = new List<ConnectApi.ExternalCredentialPrincipalInput>();
-            for (ConnectApi.ExternalCredentialPrincipal principal : current.principals) {
-                ConnectApi.ExternalCredentialPrincipalInput copy = new ConnectApi.ExternalCredentialPrincipalInput();
-                copy.principalName = principal.principalName;
-                copy.principalType = principal.principalType;
-                copy.sequenceNumber = principal.sequenceNumber;
-                input.principals.add(copy);
+            credentialInput.principals = new List<ConnectApi.ExternalCredentialPrincipalInput>();
+            for (ConnectApi.ExternalCredentialPrincipal principal : currentCredential.principals) {
+                ConnectApi.ExternalCredentialPrincipalInput principalCopy = new ConnectApi.ExternalCredentialPrincipalInput();
+                principalCopy.principalName = principal.principalName;
+                principalCopy.principalType = principal.principalType;
+                principalCopy.sequenceNumber = principal.sequenceNumber;
+                credentialInput.principals.add(principalCopy);
             }
-            ConnectApi.NamedCredentials.updateExternalCredential(externalCredential, input);
+            ConnectApi.NamedCredentials.updateExternalCredential(externalCredential, credentialInput);
         }
 
+        /**
+         * @description Checks whether a principal has a client id saved.
+         * @param externalCredential the developer name
+         * @param principal the principal name
+         * @return true when saved
+         */
         public virtual Boolean hasSecret(String externalCredential, String principal) {
             ConnectApi.Credential credential = ConnectApi.NamedCredentials.getCredential(
                 externalCredential, principal, ConnectApi.CredentialPrincipalType.NamedPrincipal);
             return credential != null && credential.credentials != null && credential.credentials.containsKey('clientId');
         }
 
+        /**
+         * @description Saves a client id and secret on a principal.
+         * @param externalCredential the developer name
+         * @param principal the principal name
+         * @param clientId the consumer key
+         * @param clientSecret the consumer secret, stored encrypted
+         * @param credentialExists true to update an existing credential, false to create it
+         */
         public virtual void saveSecret(String externalCredential, String principal, String clientId, String clientSecret,
-                Boolean exists) {
-            ConnectApi.CredentialInput input = new ConnectApi.CredentialInput();
-            input.externalCredential = externalCredential;
-            input.principalName = principal;
-            input.principalType = ConnectApi.CredentialPrincipalType.NamedPrincipal;
-            input.authenticationProtocol = ConnectApi.CredentialAuthenticationProtocol.OAuth;
-            input.authenticationProtocolVariant =
+                Boolean credentialExists) {
+            ConnectApi.CredentialInput credentialInput = new ConnectApi.CredentialInput();
+            credentialInput.externalCredential = externalCredential;
+            credentialInput.principalName = principal;
+            credentialInput.principalType = ConnectApi.CredentialPrincipalType.NamedPrincipal;
+            credentialInput.authenticationProtocol = ConnectApi.CredentialAuthenticationProtocol.OAuth;
+            credentialInput.authenticationProtocolVariant =
                 ConnectApi.CredentialAuthenticationProtocolVariant.ClientCredentialsClientSecretBasic;
-            ConnectApi.CredentialValueInput key = new ConnectApi.CredentialValueInput();
-            key.value = clientId;
-            key.encrypted = false;
-            ConnectApi.CredentialValueInput secret = new ConnectApi.CredentialValueInput();
-            secret.value = clientSecret;
-            secret.encrypted = true;
-            input.credentials = new Map<String, ConnectApi.CredentialValueInput>{
-                'clientId' => key, 'clientSecret' => secret };
-            if (exists) {
-                ConnectApi.NamedCredentials.updateCredential(input);
+            ConnectApi.CredentialValueInput clientIdValue = new ConnectApi.CredentialValueInput();
+            clientIdValue.value = clientId;
+            clientIdValue.encrypted = false;
+            ConnectApi.CredentialValueInput clientSecretValue = new ConnectApi.CredentialValueInput();
+            clientSecretValue.value = clientSecret;
+            clientSecretValue.encrypted = true;
+            credentialInput.credentials = new Map<String, ConnectApi.CredentialValueInput>{
+                'clientId' => clientIdValue, 'clientSecret' => clientSecretValue };
+            if (credentialExists) {
+                ConnectApi.NamedCredentials.updateCredential(credentialInput);
             } else {
-                ConnectApi.NamedCredentials.createCredential(input);
+                ConnectApi.NamedCredentials.createCredential(credentialInput);
             }
         }
     }
