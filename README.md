@@ -15,8 +15,9 @@ Read-only: AutomationLens never changes your automation.
 
 ## See it in action
 
-[Watch the demo video](docs/media/automationlens-demo.webm) (1:22): scan, timeline, field write map,
-findings and dossier download.
+![AutomationLens demo: scan, timeline, field write map, findings and dossier download](docs/media/automationlens-demo.gif)
+
+Shown at 2x speed. [Watch the full video](docs/media/automationlens-demo.webm) (1:22).
 
 | Timeline | Field write map | Findings |
 |---|---|---|
@@ -27,10 +28,20 @@ Sample dossier: [Markdown](docs/samples/AutomationLens_Opportunity_dossier.md) Â
 
 ## Install
 
+**v1.0 beta** (package version `04tbm0000016klxAAA`): sandboxes and scratch orgs only.
+Salesforce does not allow beta versions in production; a production link follows with the released version.
+
+- Sandbox: [install AutomationLens v1.0 beta](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000016klxAAA)
+  (choose **Install for Admins Only**)
+- CLI: `sf package install --package 04tbm0000016klxAAA --target-org <your-sandbox> --wait 30`
+
+Then assign a permission set:
+
 ```bash
-sf project deploy start --source-dir force-app --target-org <your-org> --test-level RunLocalTests
 sf org assign permset --name AutomationLens_Admin --target-org <your-org>
 ```
+
+To deploy from source instead: `sf project deploy start --source-dir force-app --target-org <your-org> --test-level RunLocalTests`.
 
 Then follow **[docs/SETUP.md](docs/SETUP.md)** (about 5 minutes). The Named Credential and External
 Credential come with the package. You create one External Client App, paste its key and secret

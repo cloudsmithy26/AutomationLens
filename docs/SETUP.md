@@ -10,12 +10,17 @@ using the packaged **AL_Self** Named Credential. You do this once per org, as a 
 | Principal access for both permission sets | |
 | **AutomationLens Setup** tab that fills in the URLs, key and secret | |
 
-## 1. Deploy and assign the permission set
+## 1. Install and assign the permission set
+
+Install the package (v1.0 beta, sandboxes and scratch orgs only):
+[sandbox install link](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000016klxAAA), or
 
 ```bash
-sf project deploy start --source-dir force-app --target-org <your-org> --test-level RunLocalTests
+sf package install --package 04tbm0000016klxAAA --target-org <your-org> --wait 30
 sf org assign permset --name AutomationLens_Admin --target-org <your-org>
 ```
+
+Or deploy from source: `sf project deploy start --source-dir force-app --target-org <your-org> --test-level RunLocalTests`.
 
 Assign a permission set to every user, admins included. Without one, the app fails with
 "No such column" and cannot use the Named Credential.
