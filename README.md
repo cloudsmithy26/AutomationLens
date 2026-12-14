@@ -17,7 +17,7 @@ Read-only: AutomationLens never changes your automation.
 
 ![AutomationLens demo: scan, timeline, field write map, findings and dossier download](docs/media/automationlens-demo.gif)
 
-Shown at 2x speed. [Watch the full video](docs/media/automationlens-demo.webm) (1:22).
+Shown at 2x speed. [Watch the full video](docs/media/automationlens-demo.mp4) (1:22).
 
 | Timeline | Field write map | Findings |
 |---|---|---|
