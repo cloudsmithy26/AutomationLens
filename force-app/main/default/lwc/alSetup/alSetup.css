@@ -1,0 +1,12 @@
+.value-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+.value-row code {
+    word-break: break-all;
+}
+.step-title {
+    font-weight: 700;
+}

@@ -1,0 +1,61 @@
+<template>
+    <lightning-card title="Scans" icon-name="standard:search">
+        <div slot="actions">
+            <lightning-button-group>
+                <lightning-button label="New scan" icon-name="utility:add" variant="brand" onclick={toggleNew}></lightning-button>
+                <lightning-button label="Delete selected" icon-name="utility:delete" onclick={handleDeleteSelected} disabled={noSelection}></lightning-button>
+                <lightning-button-icon icon-name="utility:refresh" alternative-text="Refresh" onclick={refresh}></lightning-button-icon>
+            </lightning-button-group>
+        </div>
+
+        <template lwc:if={showNew}>
+            <div class="slds-box slds-m-horizontal_medium slds-m-bottom_medium">
+                <div class="slds-grid slds-gutters slds-wrap">
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_5-of-12">
+                        <lightning-input type="search" label="Find an object" value={objectSearch} onchange={handleObjectSearch} placeholder="Opportunity, Case, Invoice__c..."></lightning-input>
+                        <lightning-combobox
+                            class="slds-m-top_x-small"
+                            label="Object"
+                            placeholder={objectPlaceholder}
+                            options={filteredObjectOptions}
+                            value={selectedObject}
+                            onchange={handleObjectChange}
+                            required
+                        ></lightning-combobox>
+                    </div>
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_4-of-12">
+                        <lightning-checkbox-group label="Events" options={eventOptions} value={selectedEvents} onchange={handleEventsChange} required></lightning-checkbox-group>
+                    </div>
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_3-of-12 slds-align-bottom">
+                        <lightning-button label="Start scan" variant="brand" onclick={handleStart} disabled={startDisabled} class="slds-m-right_x-small"></lightning-button>
+                        <lightning-button label="Cancel" onclick={toggleNew}></lightning-button>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <div class="slds-p-horizontal_medium slds-m-bottom_small">
+            <lightning-input type="toggle" label="Latest scan per object only" checked={latestOnly} onchange={handleLatestToggle} message-toggle-active="" message-toggle-inactive=""></lightning-input>
+        </div>
+
+        <template lwc:if={error}>
+            <div class="slds-text-color_error slds-p-horizontal_medium">{error}</div>
+        </template>
+
+        <template lwc:if={hasRows}>
+            <lightning-datatable
+                key-field="id"
+                data={rows}
+                columns={columns}
+                onrowaction={handleRowAction}
+                onrowselection={handleSelection}
+                selected-rows={selectedIds}
+            ></lightning-datatable>
+        </template>
+        <template lwc:else>
+            <div class="slds-p-around_large slds-text-align_center slds-text-color_weak">
+                No scans yet. Choose New scan, pick an object such as Opportunity and start.
+            </div>
+        </template>
+    </lightning-card>
+</template>

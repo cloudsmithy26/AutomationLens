@@ -1,0 +1,24 @@
+{
+  "packageDirectories": [
+    {
+      "versionName": "v1.0",
+      "versionNumber": "1.0.0.NEXT",
+      "path": "force-app",
+      "default": true,
+      "package": "AutomationLens",
+      "versionDescription": "See what runs when a Salesforce record is saved, in what order, and which fields each step writes. Read-only."
+    },
+    {
+      "path": "seed",
+      "default": false
+    }
+  ],
+  "name": "AutomationLens",
+  "namespace": "",
+  "sfdcLoginUrl": "https://login.salesforce.com",
+  "sourceApiVersion": "64.0",
+  "packageAliases": {
+    "AutomationLens": "0Hobm000000AKrtCAG",
+    "AutomationLens@1.0.0-1": "04tbm0000016klxAAA"
+  }
+}

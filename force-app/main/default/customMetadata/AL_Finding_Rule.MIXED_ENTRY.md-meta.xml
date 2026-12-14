@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>MIXED_ENTRY</label>
+    <protected>false</protected>
+    <values>
+        <field>Rule_Code__c</field>
+        <value xsi:type="xsd:string">MIXED_ENTRY</value>
+    </values>
+    <values>
+        <field>Active__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>Default_Severity__c</field>
+        <value xsi:type="xsd:string">Warning</value>
+    </values>
+    <values>
+        <field>Apex_Class__c</field>
+        <value xsi:type="xsd:string">AL_RuleMixedEntry</value>
+    </values>
+    <values>
+        <field>Description__c</field>
+        <value xsi:type="xsd:string">The object has both an Apex trigger and record-triggered flows on the same event.</value>
+    </values>
+</CustomMetadata>

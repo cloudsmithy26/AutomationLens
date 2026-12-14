@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomTab xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Connects AutomationLens to this org's Tooling API.</description>
+    <label>AutomationLens Setup</label>
+    <lwcComponent>alSetup</lwcComponent>
+    <motif>Custom62: Gear</motif>
+</CustomTab>

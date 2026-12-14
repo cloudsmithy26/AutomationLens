@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns="http://soap.sforce.com/2006/04/metadata" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+    <label>Handler Static</label>
+    <protected>false</protected>
+    <values>
+        <field>Pattern_Type__c</field>
+        <value xsi:type="xsd:string">HANDLER_CALL</value>
+    </values>
+    <values>
+        <field>Regex__c</field>
+        <value xsi:type="xsd:string">\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*[A-Za-z_][A-Za-z0-9_]*\s*\(</value>
+    </values>
+    <values>
+        <field>Enabled__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>Description__c</field>
+        <value xsi:type="xsd:string">Static or instance method call; only names of org classes are kept.</value>
+    </values>
+</CustomMetadata>

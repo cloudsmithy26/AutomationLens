@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomApplication xmlns="http://soap.sforce.com/2006/04/metadata">
+    <brand>
+        <headerColor>#0B5CAB</headerColor>
+        <shouldOverrideOrgTheme>false</shouldOverrideOrgTheme>
+    </brand>
+    <description>See what runs when a record is saved, in what order, and which fields each step reads and writes.</description>
+    <formFactors>Large</formFactors>
+    <label>AutomationLens</label>
+    <navType>Standard</navType>
+    <tabs>AutomationLens</tabs>
+    <tabs>AutomationLens_Setup</tabs>
+    <uiType>Lightning</uiType>
+</CustomApplication>

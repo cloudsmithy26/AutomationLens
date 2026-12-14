@@ -1,0 +1,22 @@
+<template>
+    <template lwc:if={showWarning}>
+        <div class="slds-box slds-theme_warning slds-m-bottom_small">
+            <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center">
+                <h2 class="slds-text-heading_small">
+                    <lightning-icon icon-name="utility:warning" size="x-small" class="slds-m-right_x-small"></lightning-icon>
+                    Setup needed: AutomationLens cannot reach the Tooling API
+                </h2>
+                <div>
+                    <lightning-button variant="brand" label="Open setup" onclick={openSetup}></lightning-button>
+                    <lightning-button class="slds-m-left_x-small" label="Check again" onclick={check} disabled={checking}></lightning-button>
+                </div>
+            </div>
+            <p class="slds-m-top_x-small">
+                Flows, validation rules, workflow rules and roll-ups need the {status.namedCredential} Named Credential.
+                An admin connects it once on the AutomationLens Setup tab. Apex triggers, duplicate rules and
+                assignment rules still scan without it.
+            </p>
+            <p class="slds-m-top_x-small slds-text-body_small">{status.message}</p>
+        </div>
+    </template>
+</template>

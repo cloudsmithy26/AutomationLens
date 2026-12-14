@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Pattern_Type__c</fullName>
+    <description>HANDLER_CALL (group 1 = class), VAR_TYPE (1 = type, 2 = variable), FIELD_ASSIGN (1 = variable, 2 = field), DML_VAR (1 = operation, 2 = variable), DML_NEW (1 = operation, 2 = SObject type), DYNAMIC (any match)</description>
+    <fieldManageability>SubscriberControlled</fieldManageability>
+    <label>Pattern Type</label>
+    <externalId>false</externalId>
+    <length>40</length>
+    <required>false</required>
+    <type>Text</type>
+    <unique>false</unique>
+</CustomField>

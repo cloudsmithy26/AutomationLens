@@ -1,0 +1,72 @@
+<template>
+    <div class="slds-p-around_small">
+        <div class="slds-grid slds-grid_vertical-align-end slds-gutters_small slds-m-bottom_small">
+            <div class="slds-col slds-grow-none">
+                <lightning-radio-group label="Show" type="button" options={statusOptions} value={statusFilter} onchange={handleStatusFilter}></lightning-radio-group>
+            </div>
+            <div class="slds-col slds-text-align_right">
+                <lightning-button label="Re-run analysis" icon-name="utility:refresh" onclick={handleRerun} disabled={busy}></lightning-button>
+            </div>
+        </div>
+
+        <template lwc:if={error}>
+            <div class="slds-text-color_error">{error}</div>
+        </template>
+
+        <template lwc:if={isEmpty}>
+            <div class="slds-p-around_large slds-text-align_center slds-text-color_weak">No findings to show.</div>
+        </template>
+
+        <template for:each={groups} for:item="g">
+            <section key={g.severity} class="slds-m-bottom_medium">
+                <h3 class="slds-text-heading_small slds-m-bottom_x-small">
+                    <lightning-icon icon-name={g.icon} variant={g.variant} size="x-small" class="slds-m-right_x-small"></lightning-icon>
+                    {g.severity} ({g.count})
+                </h3>
+                <ul class="slds-has-dividers_around-space">
+                    <template for:each={g.items} for:item="f">
+                        <li key={f.id} class="slds-item">
+                            <div class="slds-grid slds-grid_vertical-align-start">
+                                <div class="slds-col">
+                                    <p class="slds-text-body_regular"><strong>{f.message}</strong></p>
+                                    <p class="slds-text-body_small slds-text-color_weak">
+                                        {f.ruleCode}<template lwc:if={f.field}> · {f.field}</template><template lwc:if={f.event}> · {f.eventText}</template> · {f.name}
+                                        <span class={f.statusClass}>{f.status}</span>
+                                    </p>
+                                </div>
+                                <lightning-button-group>
+                                    <template lwc:if={f.isNew}>
+                                        <lightning-button label="Acknowledge" data-id={f.id} data-status="Acknowledged" onclick={setStatus} disabled={busy}></lightning-button>
+                                        <lightning-button label="Ignore" data-id={f.id} data-status="Ignored" onclick={setStatus} disabled={busy}></lightning-button>
+                                    </template>
+                                    <template lwc:else>
+                                        <lightning-button label="Reopen" data-id={f.id} data-status="New" onclick={setStatus} disabled={busy}></lightning-button>
+                                    </template>
+                                </lightning-button-group>
+                            </div>
+                            <details class="slds-m-top_x-small">
+                                <summary class="slds-text-link">Details and fix</summary>
+                                <p class="pre slds-m-top_x-small">{f.detail}</p>
+                                <div class="slds-m-top_x-small">
+                                    <template lwc:if={f.primaryId}>
+                                        <a href="#" data-id={f.primaryId} onclick={jump}>{f.primaryLabel}</a>
+                                        <template lwc:if={f.primaryUrl}>
+                                            (<a href={f.primaryUrl} target="_blank">Setup</a>)
+                                        </template>
+                                    </template>
+                                    <template lwc:if={f.secondaryId}>
+                                        <span class="slds-m-horizontal_x-small">and</span>
+                                        <a href="#" data-id={f.secondaryId} onclick={jump}>{f.secondaryLabel}</a>
+                                        <template lwc:if={f.secondaryUrl}>
+                                            (<a href={f.secondaryUrl} target="_blank">Setup</a>)
+                                        </template>
+                                    </template>
+                                </div>
+                            </details>
+                        </li>
+                    </template>
+                </ul>
+            </section>
+        </template>
+    </div>
+</template>
