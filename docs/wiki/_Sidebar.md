@@ -9,3 +9,4 @@
 - [Architecture](Architecture)
 - [Troubleshooting](Troubleshooting)
 - [FAQ](FAQ)
+- [Release notes](https://github.com/cloudsmithy26/AutomationLens/releases)

@@ -1,5 +1,7 @@
 # Troubleshooting
 
+> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+
 The **AutomationLens Setup** tab diagnoses most connection problems and shows a fix with each
 failure. Full reference:
 

@@ -1,5 +1,7 @@
 # AutomationLens
 
+> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+
 See what runs when a Salesforce record is saved, in what order, and which fields each step writes,
 natively in your org.
 

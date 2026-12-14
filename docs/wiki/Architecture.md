@@ -1,5 +1,7 @@
 # Architecture
 
+> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+
 ## The problem it solves
 
 Salesforce has no single place that shows everything that runs when a record is saved. Flow, Apex,

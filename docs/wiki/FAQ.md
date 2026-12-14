@@ -1,5 +1,7 @@
 # FAQ
 
+> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+
 **Does AutomationLens change my automation?**
 No. It is read-only. It never deploys metadata and only writes to its own objects.
 

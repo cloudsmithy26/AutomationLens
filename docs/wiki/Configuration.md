@@ -1,5 +1,7 @@
 # Configuration
 
+> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+
 One-time setup per org, about 5 minutes, done as a System Administrator.
 
 AutomationLens reads flows, validation rules, workflow rules and roll-up summaries through the org's
