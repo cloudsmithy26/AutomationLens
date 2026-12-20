@@ -3,20 +3,20 @@
 AutomationLens reads flows, validation rules, workflow rules and roll-ups through the Tooling API,
 using the packaged **AL_Self** Named Credential. You do this once per org, as a System Administrator.
 
-| Comes with the package | You create |
-|---|---|
-| Named Credential `AL_Self` | One External Client App |
-| External Credential `AL_Self_EC` (OAuth, Client Credentials) | |
-| Principal access for both permission sets | |
-| **AutomationLens Setup** tab that fills in the URLs, key and secret | |
+| Comes with the package                                              | You create              |
+| ------------------------------------------------------------------- | ----------------------- |
+| Named Credential `AL_Self`                                          | One External Client App |
+| External Credential `AL_Self_EC` (OAuth, Client Credentials)        |                         |
+| Principal access for both permission sets                           |                         |
+| **AutomationLens Setup** tab that fills in the URLs, key and secret |                         |
 
 ## 1. Install and assign the permission set
 
-Install the package (v1.0 beta, sandboxes and scratch orgs only):
-[sandbox install link](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000016klxAAA), or
+Install the package (v1.0.0.2 beta, sandboxes and scratch orgs only):
+[sandbox install link](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017oU9AAI), or
 
 ```bash
-sf package install --package 04tbm0000016klxAAA --target-org <your-org> --wait 30
+sf package install --package 04tbm0000017oU9AAI --target-org <your-org> --wait 30
 sf org assign permset --name AutomationLens_Admin --target-org <your-org>
 ```
 
@@ -58,14 +58,14 @@ New External Client Apps can take 2-10 minutes to become active. If the test rep
 
 The Setup tab shows a fix with every failure. The common ones:
 
-| Message | Fix |
-|---|---|
-| `invalid_client_id` | The app is still activating. Wait a few minutes, then click **Test connection**. |
-| `no client credentials user enabled` | Set **Run As** on the app's Policies tab (step 2.5). |
-| HTTP 401 | Wrong key or secret, or Client Credentials Flow not enabled on both Settings and Policies. Paste and connect again. |
-| HTTP 403 | The Run As user needs **API Enabled** and **View Setup and Configuration**. |
-| "We couldn't access the credential(s)" | The user has no AutomationLens permission set. |
-| Insufficient privileges on Connect | Run setup as a System Administrator. |
+| Message                                | Fix                                                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `invalid_client_id`                    | The app is still activating. Wait a few minutes, then click **Test connection**.                                    |
+| `no client credentials user enabled`   | Set **Run As** on the app's Policies tab (step 2.5).                                                                |
+| HTTP 401                               | Wrong key or secret, or Client Credentials Flow not enabled on both Settings and Policies. Paste and connect again. |
+| HTTP 403                               | The Run As user needs **API Enabled** and **View Setup and Configuration**.                                         |
+| "We couldn't access the credential(s)" | The user has no AutomationLens permission set.                                                                      |
+| Insufficient privileges on Connect     | Run setup as a System Administrator.                                                                                |
 
 ## Notes
 

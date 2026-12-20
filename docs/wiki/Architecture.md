@@ -32,29 +32,29 @@ Progress is published on the `AL_Scan_Progress__e` platform event; the UI also p
 
 ## Components
 
-| Component | Role |
-|---|---|
-| Collectors (`AL_Collector`) | `AL_FlowCollector` (flows and Process Builder), `AL_ApexTriggerCollector`, `AL_ValidationRuleCollector`, `AL_WorkflowRuleCollector`, `AL_DuplicateRuleCollector`, `AL_AssignmentRuleCollector`, `AL_RollupCollector` |
-| Parsing helpers | `AL_FlowParser`, `AL_ApexScanner`, `AL_FormulaParser`, `AL_Schema` (describe checks), `AL_ToolingClient` |
-| Finding rules (`AL_FindingRule`) | `AL_RuleFieldOverwrite`, `AL_RuleVrAfterWrite`, `AL_RuleCascadeLoop`, `AL_RuleMixedEntry`, `AL_RuleNoEntryCriteria`, `AL_RuleLegacyAutomation` |
-| Pipeline | `AL_ScanService`, `AL_ScanJob`, `AL_ScanFinalizer`, `AL_AnalysisService` |
-| Data and views | `AL_ScanSelector` (shared SOQL), `AL_WorkbenchService` (timelines, field map, findings) |
-| Controllers | `AL_WorkbenchController`, `AL_DossierController` (Markdown), `AL_DossierPdfController` (PDF page), `AL_SetupController` |
-| LWC | `alWorkbench` hosting `alScanList`, `alTimeline`, `alFieldMap`, `alFindings`, `alSetupCheck`; `alSetup` on the Setup tab |
+| Component                        | Role                                                                                                                                                                                                                 |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Collectors (`AL_Collector`)      | `AL_FlowCollector` (flows and Process Builder), `AL_ApexTriggerCollector`, `AL_ValidationRuleCollector`, `AL_WorkflowRuleCollector`, `AL_DuplicateRuleCollector`, `AL_AssignmentRuleCollector`, `AL_RollupCollector` |
+| Parsing helpers                  | `AL_FlowParser`, `AL_ApexScanner`, `AL_FormulaParser`, `AL_Schema` (describe checks), `AL_ToolingClient`                                                                                                             |
+| Finding rules (`AL_FindingRule`) | `AL_RuleFieldOverwrite`, `AL_RuleVrAfterWrite`, `AL_RuleCascadeLoop`, `AL_RuleMixedEntry`, `AL_RuleNoEntryCriteria`, `AL_RuleLegacyAutomation`                                                                       |
+| Pipeline                         | `AL_ScanService`, `AL_ScanJob`, `AL_ScanFinalizer`, `AL_AnalysisService`                                                                                                                                             |
+| Data and views                   | `AL_ScanSelector` (shared SOQL), `AL_WorkbenchService` (timelines, field map, findings)                                                                                                                              |
+| Controllers                      | `AL_WorkbenchController`, `AL_DossierController` (Markdown), `AL_DossierPdfController` (PDF page), `AL_SetupController`                                                                                              |
+| LWC                              | `alWorkbench` hosting `alScanList`, `alTimeline`, `alFieldMap`, `alFindings`, `alSetupCheck`; `alSetup` on the Setup tab                                                                                             |
 
 Extending it: a new automation type is one `AL_Collector` class plus an entry in the `Collectors`
 setting. A new finding rule is one `AL_FindingRule` class plus an `AL_Finding_Rule__mdt` record.
 
 ## Where the data comes from
 
-| Type | Source | Confidence |
-|---|---|---|
-| Record-triggered flows, Process Builder | `FlowDefinitionView` (SOQL), then Tooling `Flow.Metadata` | Certain |
-| Apex triggers and handlers | `ApexTrigger` / `ApexClass` body (SOQL), scanned with `AL_Apex_Pattern__mdt` regexes, handlers followed 2 levels | Likely |
-| Validation rules | Tooling `ValidationRule` metadata (formula fields are reads) | Certain |
-| Workflow rules | Tooling `WorkflowRule` and `WorkflowFieldUpdate` | Certain |
-| Duplicate and assignment rules | `DuplicateRule`, `AssignmentRule` (SOQL; assignment rules write OwnerId) | Certain |
-| Roll-up summaries | `FieldDefinition` (SOQL), then Tooling `CustomField` metadata | Certain |
+| Type                                    | Source                                                                                                           | Confidence |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------- |
+| Record-triggered flows, Process Builder | `FlowDefinitionView` (SOQL), then Tooling `Flow.Metadata`                                                        | Certain    |
+| Apex triggers and handlers              | `ApexTrigger` / `ApexClass` body (SOQL), scanned with `AL_Apex_Pattern__mdt` regexes, handlers followed 2 levels | Likely     |
+| Validation rules                        | Tooling `ValidationRule` metadata (formula fields are reads)                                                     | Certain    |
+| Workflow rules                          | Tooling `WorkflowRule` and `WorkflowFieldUpdate`                                                                 | Certain    |
+| Duplicate and assignment rules          | `DuplicateRule`, `AssignmentRule` (SOQL; assignment rules write OwnerId)                                         | Certain    |
+| Roll-up summaries                       | `FieldDefinition` (SOQL), then Tooling `CustomField` metadata                                                    | Certain    |
 
 Anything that can't be resolved is saved as **Not parsed** with a note, never silently dropped.
 Every field name is checked against the describe; unknown names are kept and flagged.
@@ -69,13 +69,13 @@ AL_Scan__c ─┬─< AL_Automation__c ─┬─< AL_Field_Touch__c   (one field
             └─< AL_Finding__c (looks up 1 or 2 automations)
 ```
 
-| Object | One record is |
-|---|---|
-| `AL_Scan__c` | One scan of one object: events, status, progress, warnings, link to the previous scan |
-| `AL_Automation__c` | One automation in one phase: type, phase and order, events, entry condition, confidence |
-| `AL_Field_Touch__c` | One field read or written: access, value, where, confidence |
-| `AL_Object_Action__c` | A create, update, delete, event or outbound message on another object |
-| `AL_Finding__c` | One issue: rule, severity, message, fix, status and a fingerprint that carries the status to the next scan |
+| Object                | One record is                                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `AL_Scan__c`          | One scan of one object: events, status, progress, warnings, link to the previous scan                      |
+| `AL_Automation__c`    | One automation in one phase: type, phase and order, events, entry condition, confidence                    |
+| `AL_Field_Touch__c`   | One field read or written: access, value, where, confidence                                                |
+| `AL_Object_Action__c` | A create, update, delete, event or outbound message on another object                                      |
+| `AL_Finding__c`       | One issue: rule, severity, message, fix, status and a fingerprint that carries the status to the next scan |
 
 Configuration is custom metadata: `AL_Phase__mdt` (order of execution), `AL_Finding_Rule__mdt`,
 `AL_Apex_Pattern__mdt` and `AL_Setting__mdt`. See [Configuration](Configuration#settings).
@@ -85,6 +85,8 @@ Configuration is custom metadata: `AL_Phase__mdt` (order of execution), `AL_Find
 - Tooling `Metadata` returns one record per query, so parsing makes one callout per item. Parsing runs
   in batches of `Batch_Size` per Queueable job to stay under the callout limit.
 - Apex bodies over `Max_Apex_Body_Chars` are skipped to stay under the async heap limit.
+- Apex patterns run on segments of about 8,000 characters, each with a new Matcher, to stay under the
+  regex limit ("Regex too complicated") on large classes.
 - Setup objects are read with SOQL where possible, which saves callouts.
 
 ## Security posture

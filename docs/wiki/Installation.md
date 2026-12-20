@@ -1,6 +1,6 @@
 # Installation
 
-> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+> Applies to **AutomationLens v1.0.0.2 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
 
 ## Requirements
 
@@ -11,21 +11,24 @@
 
 Log in to the target org, then open the install URL:
 
-| Org type | Install URL |
-|---|---|
-| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000016klxAAA |
-| Production / Developer Edition | Available with the released (non-beta) version |
+| Org type                       | Install URL                                                                      |
+| ------------------------------ | -------------------------------------------------------------------------------- |
+| Sandbox                        | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017oU9AAI |
+| Production / Developer Edition | Available with the released (non-beta) version                                   |
 
 > **v1.0 is a beta.** Salesforce allows beta package versions only in sandboxes and scratch orgs.
 > A production install link will be added here when the version is released. Get the current
 > `04t…` version Id from the [Releases page](https://github.com/cloudsmithy26/AutomationLens/releases).
+
+> **Upgrading from v1.0.0.1?** Beta versions can't be upgraded. Uninstall v1.0.0.1 first (this deletes
+> its scans), then install v1.0.0.2. See the [Changelog](https://github.com/cloudsmithy26/AutomationLens/blob/main/CHANGELOG.md).
 
 Choose **Install for Admins Only** (recommended). Users get access through a permission set.
 
 CLI alternative:
 
 ```bash
-sf package install --package 04tbm0000016klxAAA --target-org <your-org> --wait 30
+sf package install --package 04tbm0000017oU9AAI --target-org <your-org> --wait 30
 ```
 
 ### Deploy from source instead
@@ -42,10 +45,10 @@ Assign a permission set to every user who should use the app, **admins included*
 queries its objects in user mode, and an install does not grant field access to profiles.
 Without a permission set the app fails with "No such column".
 
-| Permission set | For |
-|---|---|
-| **AutomationLens_Admin** | Admins: everything, plus deleting scans and running setup |
-| **AutomationLens_User** | Everyone else: run scans, view results, acknowledge or ignore findings |
+| Permission set           | For                                                                    |
+| ------------------------ | ---------------------------------------------------------------------- |
+| **AutomationLens_Admin** | Admins: everything, plus deleting scans and running setup              |
+| **AutomationLens_User**  | Everyone else: run scans, view results, acknowledge or ignore findings |
 
 Setup > Permission Sets > choose one > **Manage Assignments**, or:
 
