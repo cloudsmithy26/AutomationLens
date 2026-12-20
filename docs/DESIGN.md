@@ -18,15 +18,15 @@ Builder and managed packages. Existing tools list or order automations. Automati
 
 ## Scope
 
-| Covered | Details |
-| --- | --- |
-| Events | Insert, Update, Delete, Undelete |
-| Record-triggered flows | Before save, after save, before delete, async and scheduled paths; entry criteria; trigger order |
-| Apex triggers | Events, handler classes (followed 2 levels), likely field writes, DML on other objects |
-| Validation rules | Fields in the formula |
-| Workflow rules / Process Builder | Criteria, field updates, actions; flagged for migration |
-| Other | Duplicate rules, assignment rules (Lead, Case), roll-up summaries on parents |
-| Managed packages | Listed by name and namespace; contents hidden |
+| Covered                          | Details                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Events                           | Insert, Update, Delete, Undelete                                                                 |
+| Record-triggered flows           | Before save, after save, before delete, async and scheduled paths; entry criteria; trigger order |
+| Apex triggers                    | Events, handler classes (followed 2 levels), likely field writes, DML on other objects           |
+| Validation rules                 | Fields in the formula                                                                            |
+| Workflow rules / Process Builder | Criteria, field updates, actions; flagged for migration                                          |
+| Other                            | Duplicate rules, assignment rules (Lead, Case), roll-up summaries on parents                     |
+| Managed packages                 | Listed by name and namespace; contents hidden                                                    |
 
 Not in v1: scanning another org, full Apex parsing, debug-log replay, approval processes and
 escalation rules, platform-event flows, and any change to automation.
@@ -49,15 +49,15 @@ to `Scans_Kept_Per_Object`.
 
 ## Components
 
-| Part | Classes |
-| --- | --- |
+| Part                        | Classes                                                                                                                                                                                                |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Collectors (`AL_Collector`) | AL_FlowCollector (flows and Process Builder), AL_ApexTriggerCollector, AL_ValidationRuleCollector, AL_WorkflowRuleCollector, AL_DuplicateRuleCollector, AL_AssignmentRuleCollector, AL_RollupCollector |
-| Parsing helpers | AL_FlowParser, AL_ApexScanner, AL_FormulaParser, AL_Schema, AL_ToolingClient |
-| Rules (`AL_FindingRule`) | AL_RuleFieldOverwrite, AL_RuleVrAfterWrite, AL_RuleCascadeLoop, AL_RuleMixedEntry, AL_RuleNoEntryCriteria, AL_RuleLegacyAutomation |
-| Pipeline | AL_ScanService, AL_ScanJob, AL_ScanFinalizer, AL_AnalysisService, AL_AnalysisContext |
-| Data access and views | AL_ScanSelector (shared SOQL), AL_WorkbenchService (timelines, field map, findings) |
-| Controllers | AL_WorkbenchController, AL_DossierController, AL_DossierPdfController, AL_SetupController |
-| UI (LWC) | alWorkbench hosting alScanList, alTimeline, alFieldMap, alFindings, alSetupCheck; alSetup on the Setup tab |
+| Parsing helpers             | AL_FlowParser, AL_ApexScanner, AL_FormulaParser, AL_Schema, AL_ToolingClient                                                                                                                           |
+| Rules (`AL_FindingRule`)    | AL_RuleFieldOverwrite, AL_RuleVrAfterWrite, AL_RuleCascadeLoop, AL_RuleMixedEntry, AL_RuleNoEntryCriteria, AL_RuleLegacyAutomation                                                                     |
+| Pipeline                    | AL_ScanService, AL_ScanJob, AL_ScanFinalizer, AL_AnalysisService, AL_AnalysisContext                                                                                                                   |
+| Data access and views       | AL_ScanSelector (shared SOQL), AL_WorkbenchService (timelines, field map, findings)                                                                                                                    |
+| Controllers                 | AL_WorkbenchController, AL_DossierController, AL_DossierPdfController, AL_SetupController                                                                                                              |
+| UI (LWC)                    | alWorkbench hosting alScanList, alTimeline, alFieldMap, alFindings, alSetupCheck; alSetup on the Setup tab                                                                                             |
 
 Adding an automation type is one `AL_Collector` class plus an entry in the `Collectors` setting.
 Adding a rule is one `AL_FindingRule` class plus an `AL_Finding_Rule__mdt` record.
@@ -72,35 +72,36 @@ AL_Scan__c ─┬─< AL_Automation__c ─┬─< AL_Field_Touch__c
             └─< AL_Finding__c (looks up 1 or 2 automations)
 ```
 
-| Object | One record is | Key fields |
-| --- | --- | --- |
-| AL_Scan__c | One scan of one object | Object_API_Name__c, Events__c, Status__c (Queued → Collecting → Parsing → Analyzing → Complete / Failed), Items_Total__c, Items_Processed__c, Warnings__c, Error_Message__c, Previous_Scan__c |
-| AL_Automation__c | One automation in one phase | Type__c, Developer_Name__c, Phase__c, Phase_Sequence__c, Order_In_Phase__c, Events__c, Entry_Condition__c, Parse_Confidence__c (Certain, Likely, Not parsed), Is_Managed__c, Setup_URL__c |
-| AL_Field_Touch__c | One field read or written | Object_API_Name__c, Field_API_Name__c, Access__c (Read, Write), Confidence__c, Value_Expression__c, Source_Element__c, Is_Unknown_Field__c |
-| AL_Object_Action__c | DML on another object | Target_Object__c, Action__c (Create, Update, Delete, Publish Event, Outbound Message) |
-| AL_Finding__c | One issue | Rule_Code__c, Severity__c, Event__c, Field_API_Name__c, Message__c, Detail__c, Status__c (New, Acknowledged, Ignored), Fingerprint__c |
+| Object              | One record is               | Key fields                                                                                                                                                                                    |
+| ------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AL_Scan__c          | One scan of one object      | Object_API_Name__c, Events__c, Status__c (Queued → Collecting → Parsing → Analyzing → Complete / Failed), Items_Total__c, Items_Processed__c, Warnings__c, Error_Message__c, Previous_Scan__c |
+| AL_Automation__c    | One automation in one phase | Type__c, Developer_Name__c, Phase__c, Phase_Sequence__c, Order_In_Phase__c, Events__c, Entry_Condition__c, Parse_Confidence__c (Certain, Likely, Not parsed), Is_Managed__c, Setup_URL__c     |
+| AL_Field_Touch__c   | One field read or written   | Object_API_Name__c, Field_API_Name__c, Access__c (Read, Write), Confidence__c, Value_Expression__c, Source_Element__c, Is_Unknown_Field__c                                                    |
+| AL_Object_Action__c | DML on another object       | Target_Object__c, Action__c (Create, Update, Delete, Publish Event, Outbound Message)                                                                                                         |
+| AL_Finding__c       | One issue                   | Rule_Code__c, Severity__c, Event__c, Field_API_Name__c, Message__c, Detail__c, Status__c (New, Acknowledged, Ignored), Fingerprint__c                                                         |
 
 Configuration lives in custom metadata, so behaviour changes without code:
 
-| Type | Holds |
-| --- | --- |
-| AL_Phase__mdt | The order of execution: code, label, sequence, events |
-| AL_Finding_Rule__mdt | Rule class, active flag, default severity |
-| AL_Apex_Pattern__mdt | Regexes for Apex scanning (handlers, field assignments, DML, variable types) |
-| AL_Setting__mdt | Collectors, Named_Credential (AL_Self), Tooling_Api_Version (64.0), Apex_Follow_Depth (2), Batch_Size (50), Scans_Kept_Per_Object (10), Max_Apex_Body_Chars (1,000,000) |
+| Type                 | Holds                                                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AL_Phase__mdt        | The order of execution: code, label, sequence, events                                                                                                                   |
+| AL_Finding_Rule__mdt | Rule class, active flag, default severity                                                                                                                               |
+| AL_Apex_Pattern__mdt | Regexes for Apex scanning (handlers, field assignments, DML, variable types)                                                                                            |
+| AL_Setting__mdt      | Collectors, Named_Credential (AL_Self), Tooling_Api_Version (64.0), Apex_Follow_Depth (2), Batch_Size (50), Scans_Kept_Per_Object (10), Max_Apex_Body_Chars (1,000,000) |
 
 ## Finding rules
 
-| Code | Severity | Fires when |
-| --- | --- | --- |
-| FIELD_OVERWRITE | Critical | Two automations write the same field on the same event, and their entry conditions don't exclude each other |
-| VR_AFTER_WRITE | Warning | A validation rule reads a field that a later phase changes |
-| CASCADE_LOOP | Warning | Object A updates B and an automation on B updates A (uses B's latest scan) |
-| MIXED_ENTRY | Warning | Apex triggers and record-triggered flows on the same event |
-| NO_ENTRY_CRITERIA | Info | An update flow with no entry condition |
-| LEGACY_AUTOMATION | Info | Active Process Builder or workflow rules (one summary finding) |
+| Code              | Severity | Fires when                                                                                                  |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| FIELD_OVERWRITE   | Critical | Two automations write the same field on the same event, and their entry conditions don't exclude each other |
+| VR_AFTER_WRITE    | Warning  | A validation rule reads a field that a later phase changes                                                  |
+| CASCADE_LOOP      | Warning  | Object A updates B and an automation on B updates A (uses B's latest scan)                                  |
+| MIXED_ENTRY       | Warning  | Apex triggers and record-triggered flows on the same event                                                  |
+| NO_ENTRY_CRITERIA | Info     | An update flow with no entry condition                                                                      |
+| LEGACY_AUTOMATION | Info     | Active Process Builder or workflow rules (one summary finding)                                              |
 
 To keep noise down:
+
 - Writers whose conditions test the same picklist or checkbox for different values are skipped.
 - Findings that rely on a Likely (Apex) write are capped at Warning.
 - Acknowledged and Ignored statuses carry over to the next scan through `Fingerprint__c`.
@@ -110,8 +111,13 @@ To keep noise down:
 - **Apex**: comments and string literals are stripped, then the `AL_Apex_Pattern__mdt` regexes run.
   Variable types come from declarations in the source, so no callout per class is needed. Both
   `update listRecords;` and `update as user listRecords;` are recognised. Results are Likely, and
-  anything the patterns can't resolve is noted, never dropped.
-- **Triggers** become two rows (before and after phase). Each async or scheduled flow path is its own row.
+  anything the patterns can't resolve is noted, never dropped. `put()` on a Map, or on a record of
+  another object, is not reported as a dynamic field write. DML on generic `SObject` variables (shared
+  DML helpers) and DML on variables of unknown type give one note per class.
+- **Triggers** become two rows (before and after phase). Each handler class gets a context: a class
+  whose name contains `Before` or `After` (not both) gets that context; any other class takes the context
+  of the class that calls it. Writes, DML, notes and handler names go on the matching row. Code shared by
+  both contexts puts its writes on the before row and its DML on the after row. Each async or scheduled flow path is its own row.
 - **Fields** are checked against the describe; unknown names are kept and flagged.
 - **Managed** flows and triggers get a row with no touches, so the order stays complete.
 - Apex source is never stored, only field names, element names and line numbers.
@@ -121,6 +127,9 @@ To keep noise down:
 - Tooling `Metadata` returns one record per query, so collectors make one callout per item. Parsing runs
   in batches of `Batch_Size` per Queueable to stay under the callout limit.
 - Apex bodies over `Max_Apex_Body_Chars` are skipped and marked Not parsed (heap limit).
+- Apex stops a regex Matcher that reads its input more than about a million times ("Regex too
+  complicated", which can't be caught). The scanner runs each pattern on segments of about 8,000
+  characters, cut after a `;`, `{` or `}`, with a new Matcher per segment.
 - `FieldDefinition` allows only `=` on EntityDefinition, so roll-ups need one query per parent object.
 - Setup objects (ApexTrigger, FlowDefinitionView, DuplicateRule, AssignmentRule) are read with SOQL
   instead of Tooling. This saves callouts, and they are queried in system mode so scan users don't need

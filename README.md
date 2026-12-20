@@ -19,8 +19,8 @@ Read-only: AutomationLens never changes your automation.
 
 Shown at 2x speed. [Watch the full video](docs/media/automationlens-demo.mp4) (1:22).
 
-| Timeline | Field write map | Findings |
-|---|---|---|
+| Timeline                             | Field write map                                    | Findings                             |
+| ------------------------------------ | -------------------------------------------------- | ------------------------------------ |
 | ![Timeline](docs/media/timeline.png) | ![Field write map](docs/media/field-write-map.png) | ![Findings](docs/media/findings.png) |
 
 Sample dossier: [Markdown](docs/samples/AutomationLens_Opportunity_dossier.md) Â·
@@ -28,12 +28,13 @@ Sample dossier: [Markdown](docs/samples/AutomationLens_Opportunity_dossier.md) Â
 
 ## Install
 
-**v1.0 beta** (package version `04tbm0000016klxAAA`): sandboxes and scratch orgs only.
+**v1.0.0.2 beta** (package version `04tbm0000017oU9AAI`): sandboxes and scratch orgs only.
 Salesforce does not allow beta versions in production; a production link follows with the released version.
+What changed: [CHANGELOG.md](CHANGELOG.md). Coming from v1.0.0.1? Uninstall it first: beta versions can't be upgraded.
 
-- Sandbox: [install AutomationLens v1.0 beta](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000016klxAAA)
+- Sandbox: [install AutomationLens v1.0.0.2 beta](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017oU9AAI)
   (choose **Install for Admins Only**)
-- CLI: `sf package install --package 04tbm0000016klxAAA --target-org <your-sandbox> --wait 30`
+- CLI: `sf package install --package 04tbm0000017oU9AAI --target-org <your-sandbox> --wait 30`
 
 Then assign a permission set:
 
@@ -47,10 +48,10 @@ Then follow **[docs/SETUP.md](docs/SETUP.md)** (about 5 minutes). The Named Cred
 Credential come with the package. You create one External Client App, paste its key and secret
 on the **AutomationLens Setup** tab, and click **Connect**.
 
-| Permission set | For |
-|---|---|
-| AutomationLens_Admin | Admins: everything, plus deleting scans and the Setup tab |
-| AutomationLens_User | Everyone else: run scans, view results, acknowledge findings |
+| Permission set       | For                                                          |
+| -------------------- | ------------------------------------------------------------ |
+| AutomationLens_Admin | Admins: everything, plus deleting scans and the Setup tab    |
+| AutomationLens_User  | Everyone else: run scans, view results, acknowledge findings |
 
 ## Try it with sample automations
 

@@ -59,14 +59,14 @@ This answers "why did this field change?" without opening Setup.
 Findings are sorted most severe first. Each has a message, **Details and fix**, and links to the one or
 two automations involved.
 
-| Code | Severity | Fires when |
-|---|---|---|
-| FIELD_OVERWRITE | Critical | Two automations write the same field on the same event, and their entry conditions don't exclude each other |
-| VR_AFTER_WRITE | Warning | A validation rule reads a field that a later phase changes, so it checks a value the record won't end with |
-| CASCADE_LOOP | Warning | This object updates another object whose automation updates this object back (recursion risk) |
-| MIXED_ENTRY | Warning | Apex triggers and record-triggered flows both run on the same event |
-| NO_ENTRY_CRITERIA | Info | An update flow has no entry condition, so it runs on every edit |
-| LEGACY_AUTOMATION | Info | Active Process Builder or workflow rules that should move to Flow |
+| Code              | Severity | Fires when                                                                                                  |
+| ----------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| FIELD_OVERWRITE   | Critical | Two automations write the same field on the same event, and their entry conditions don't exclude each other |
+| VR_AFTER_WRITE    | Warning  | A validation rule reads a field that a later phase changes, so it checks a value the record won't end with  |
+| CASCADE_LOOP      | Warning  | This object updates another object whose automation updates this object back (recursion risk)               |
+| MIXED_ENTRY       | Warning  | Apex triggers and record-triggered flows both run on the same event                                         |
+| NO_ENTRY_CRITERIA | Info     | An update flow has no entry condition, so it runs on every edit                                             |
+| LEGACY_AUTOMATION | Info     | Active Process Builder or workflow rules that should move to Flow                                           |
 
 Review them with **Acknowledge**, **Ignore** or **Reopen**, and filter with **Show** (Open,
 Acknowledged, Ignored, All). Your decisions carry over to the next scan of the same object, so a
@@ -86,6 +86,9 @@ See a [sample Markdown dossier](https://github.com/cloudsmithy26/AutomationLens/
 - Results are a snapshot from the time of the scan. Rescan after changing automation.
 - Apex field writes come from pattern matching, so they are marked **Likely**. Dynamic code such as
   `record.put(fieldName, value)` and complex trigger frameworks are noted, never silently dropped.
+- A trigger shows as a before row and an after row. Handler classes named `...Before...` or
+  `...After...` (and the classes they call) appear only on that row; shared classes appear on both,
+  with their field writes on the before row.
 - Managed-package triggers and flows are listed by name and namespace. Their contents are hidden by
   Salesforce, so they show no fields.
 - AutomationLens stores field names, element names and line numbers, never Apex source code.
