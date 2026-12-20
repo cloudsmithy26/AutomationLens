@@ -68,3 +68,10 @@ Open **AutomationLens**, click **New scan**, pick Opportunity.
 
 - [docs/SETUP.md](docs/SETUP.md): setup and troubleshooting
 - [docs/DESIGN.md](docs/DESIGN.md): scope, data model, finding rules and architecture
+
+## Support the project
+
+AutomationLens is free. If it saves you time, you can
+[buy me a coffee](https://buymeacoffee.com/cloudsmith).
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-cloudsmith-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/cloudsmith)
