@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Referenced_Classes__c</fullName>
+    <description
+  >Classes the handler classes use (calls and base classes), one per line, with the classes that use them.</description>
+    <label>Referenced Classes</label>
+    <length>32768</length>
+    <type>LongTextArea</type>
+    <visibleLines>3</visibleLines>
+</CustomField>

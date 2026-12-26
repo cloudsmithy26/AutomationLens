@@ -14,7 +14,7 @@
         <field>Regex__c</field>
         <value
       xsi:type="xsd:string"
-    >(?:\b([A-Za-z_][A-Za-z0-9_]*)\s*)?\.\s*put\s*\(\s*(?!')</value>
+    >(?:\b([A-Za-z_][A-Za-z0-9_]*)\s*(\.\s*get\s*\([^()]*\)|\[[^\[\]]*\])?\s*)?\.\s*put\s*\(\s*([^,()]*)</value>
     </values>
     <values>
         <field>Enabled__c</field>
@@ -24,6 +24,6 @@
         <field>Description__c</field>
         <value
       xsi:type="xsd:string"
-    >Dynamic field write that cannot be resolved. Group 1 is the receiver: put() on a Map or on a record of another object is ignored.</value>
+    >put() field write. Group 1 is the receiver, group 2 an optional accessor (.get(...) or [...]), group 3 the field name argument. put() on a Map or on a record of another object is ignored; literal, String constant and Object.Field names are resolved.</value>
     </values>
 </CustomMetadata>

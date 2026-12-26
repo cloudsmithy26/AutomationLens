@@ -237,10 +237,88 @@ private class AL_ApexScannerTest {
       String.valueOf(scanResult.noteTexts())
     );
     Assert.areEqual('ALTestDmlHelper', scanResult.listNotes[0].unit);
+    Assert.areEqual(
+      1,
+      scanResult.listReferences.size(),
+      'Only the helper is below the handlers'
+    );
+    Assert.areEqual(
+      'ALTestDmlHelper (used by ALTestOppAfterHandler)',
+      scanResult.listReferences[0].describe()
+    );
     Assert.isTrue(
       scanResult.listNotes[0].text.contains('lines 3, 4'),
       scanResult.listNotes[0].text
     );
+  }
+
+  @isTest
+  static void dynamicPutsAreResolved() {
+    String body = String.join(
+      new List<String>{
+        'public class ALTestPutHandler {', // 1
+        '    static final String FIELD_STAGE = \'StageName\';', // 2
+        '    public static void run(List<Opportunity> listOpportunities, Map<Id, Opportunity> mapOppsById, Map<Id, Map<String, Object>> mapValuesById) {', // 3
+        '        for (Opportunity opp : listOpportunities) {', // 4
+        '            opp.put(\'Description\', \'From put\');', // 5
+        '            opp.put(FIELD_STAGE, \'Closed Won\');', // 6
+        '            opp.put(Opportunity.Amount, Math.max(1, 2));', // 7
+        '            mapOppsById.get(opp.Id).put(Schema.Opportunity.NextStep, \'Call\');', // 8
+        '            mapValuesById.get(opp.Id).put(\'Anything\', 1);', // 9
+        '            listOpportunities[0].put(computedName(), 1);', // 10
+        '            unknownRecord.put(\'Probability\', 5);', // 11
+        '            unknownRecord.put(\'NoSuchField__c\', 5);', // 12
+        '            opp.put(fieldName, 1);', // 13
+        '        }',
+        '    }',
+        '}'
+      },
+      '\n'
+    );
+    AL_ApexScanner.Result scanResult = new AL_ApexScanner('Opportunity')
+      .scanTrigger('ALTestPutHandler', body);
+
+    Map<String, AL_ApexScanner.Write> mapWritesByField = new Map<String, AL_ApexScanner.Write>();
+    for (AL_ApexScanner.Write fieldWrite : scanResult.listWrites) {
+      mapWritesByField.put(fieldWrite.field, fieldWrite);
+    }
+    Assert.areEqual(
+      new Set<String>{
+        'Description',
+        'StageName',
+        'Amount',
+        'NextStep',
+        'Probability'
+      },
+      mapWritesByField.keySet(),
+      'Literal, constant, token and Map.get() receivers resolve'
+    );
+    Assert.areEqual(
+      'ALTestPutHandler:5',
+      mapWritesByField.get('Description').source
+    );
+    Assert.areEqual('\'From put\'', mapWritesByField.get('Description').value);
+    Assert.areEqual('\'Closed Won\'', mapWritesByField.get('StageName').value);
+    Assert.areEqual(
+      'Math.max(1, 2)',
+      mapWritesByField.get('Amount').value,
+      'Value stops at the closing parenthesis of put()'
+    );
+    Assert.areEqual(
+      'ALTestPutHandler:8',
+      mapWritesByField.get('NextStep').source
+    );
+    Assert.isTrue(scanResult.isDynamic, 'Computed names stay unresolved');
+    Assert.areEqual(
+      1,
+      scanResult.listNotes.size(),
+      String.valueOf(scanResult.noteTexts())
+    );
+    String noteText = scanResult.listNotes[0].text;
+    Assert.isTrue(noteText.contains('line 10'), noteText);
+    Assert.isTrue(noteText.contains('line 13 (fieldName)'), noteText);
+    Assert.isFalse(noteText.contains('line 9'), 'put() on a nested Map');
+    Assert.isFalse(noteText.contains('line 12'), 'Not a field of the object');
   }
 
   @isTest

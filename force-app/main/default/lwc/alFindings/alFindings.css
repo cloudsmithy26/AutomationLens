@@ -1,3 +1,29 @@
 .pre {
-    white-space: pre-wrap;
+  white-space: pre-wrap;
+}
+
+.fix {
+  display: flex;
+  align-items: baseline;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid #2e844a;
+  background: #f1f9f3;
+  border-radius: 0 0.25rem 0.25rem 0;
+}
+
+.fix-label {
+  flex-shrink: 0;
+  margin-right: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #2e844a;
+}
+
+.fix-text {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 0.875rem;
+  font-style: italic;
+  color: #181818;
 }

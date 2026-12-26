@@ -478,6 +478,15 @@ private class AL_ParserTest {
       'ALTestOppAfterHandler',
       afterEntry.automation.Handler_Class__c
     );
+    Assert.areEqual(
+      'ALTestDmlHelper (used by ALTestOppAfterHandler)',
+      afterEntry.automation.Referenced_Classes__c,
+      'Class called by the after handler is listed on the after row'
+    );
+    Assert.isTrue(
+      String.isBlank(beforeEntry.automation.Referenced_Classes__c),
+      'The before handler uses no other class'
+    );
     Assert.isTrue(
       touchesByField(beforeEntry, 'Write')
         .containsKey('Opportunity.Description'),
