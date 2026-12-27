@@ -114,7 +114,9 @@
               <template lwc:if={a.isExpanded}>
                 <div class="details slds-m-top_small slds-m-left_x-large">
                   <template lwc:if={a.entryCondition}>
-                    <p class="slds-text-title slds-m-bottom_xx-small">
+                    <p
+                      class="slds-text-title section-title slds-m-bottom_xx-small"
+                    >
                       Entry condition
                     </p>
                     <p class="pre slds-m-bottom_small code">
@@ -123,18 +125,26 @@
                   </template>
                   <template lwc:if={a.handlerClass}>
                     <p class="slds-m-bottom_small">
-                      <span class="slds-text-title">Handler classes:</span>
+                      <span class="slds-text-title section-title"
+                        >Handler classes:</span
+                      >
                       {a.handlerClass}
                     </p>
                   </template>
                   <template lwc:if={a.referencedClasses}>
-                    <p class="slds-text-title slds-m-bottom_xx-small">
+                    <p
+                      class="slds-text-title section-title slds-m-bottom_xx-small"
+                    >
                       Referenced classes
                     </p>
                     <p class="pre slds-m-bottom_small">{a.referencedClasses}</p>
                   </template>
                   <template lwc:if={a.hasWrites}>
-                    <p class="slds-text-title slds-m-bottom_xx-small">Writes</p>
+                    <p
+                      class="slds-text-title section-title slds-m-bottom_xx-small"
+                    >
+                      Writes
+                    </p>
                     <table
                       class="slds-table slds-table_bordered slds-table_cell-buffer slds-m-bottom_small"
                     >
@@ -159,11 +169,17 @@
                     </table>
                   </template>
                   <template lwc:if={a.hasReads}>
-                    <p class="slds-text-title slds-m-bottom_xx-small">Reads</p>
+                    <p
+                      class="slds-text-title section-title slds-m-bottom_xx-small"
+                    >
+                      Reads
+                    </p>
                     <p class="slds-m-bottom_small">{a.readList}</p>
                   </template>
                   <template lwc:if={a.hasActions}>
-                    <p class="slds-text-title slds-m-bottom_xx-small">
+                    <p
+                      class="slds-text-title section-title slds-m-bottom_xx-small"
+                    >
                       Records on other objects
                     </p>
                     <ul class="slds-list_dotted slds-m-bottom_small">
@@ -173,7 +189,11 @@
                     </ul>
                   </template>
                   <template lwc:if={a.notes}>
-                    <p class="slds-text-title slds-m-bottom_xx-small">Notes</p>
+                    <p
+                      class="slds-text-title section-title slds-m-bottom_xx-small"
+                    >
+                      Notes
+                    </p>
                     <p class="pre slds-m-bottom_small slds-text-color_weak">
                       {a.notes}
                     </p>

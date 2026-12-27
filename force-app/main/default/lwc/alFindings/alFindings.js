@@ -10,18 +10,30 @@ const SEVERITIES = ["Critical", "Warning", "Info"];
 const FIX_PREFIX = /^fix:\s*/i;
 
 /** Splits a finding's detail into the explanation and the "Fix:" lines, which are shown apart. */
+// A heading such as "Events:" or "Apex triggers:" at the start of a line: a few plain words, then a colon.
+const HEADING = /^([A-Z][A-Za-z -]{0,40}):\s+(.*)$/;
+
+/**
+ * Splits a finding's detail into explanation lines and the "Fix:" lines, which are shown apart.
+ * Explanation lines that start with a heading get it as a separate label, shown in bold.
+ */
 function splitDetail(detail) {
-  const explanation = [];
+  const explanationLines = [];
   const fixes = [];
-  (detail || "").split("\n").forEach((line) => {
+  (detail || "").split("\n").forEach((line, index) => {
     if (FIX_PREFIX.test(line)) {
       fixes.push(line.replace(FIX_PREFIX, ""));
-    } else {
-      explanation.push(line);
+      return;
     }
+    const match = HEADING.exec(line);
+    explanationLines.push({
+      key: `line-${index}`,
+      label: match ? `${match[1]}:` : null,
+      text: match ? match[2] : line
+    });
   });
   return {
-    explanation: explanation.join("\n"),
+    explanationLines,
     fixText: fixes.join("\n"),
     hasFix: fixes.length > 0
   };

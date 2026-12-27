@@ -91,7 +91,16 @@
               </div>
               <details class="slds-m-top_x-small">
                 <summary class="slds-text-link">Details and fix</summary>
-                <p class="pre slds-m-top_x-small">{f.explanation}</p>
+                <div class="slds-m-top_x-small">
+                  <template for:each={f.explanationLines} for:item="line">
+                    <p key={line.key} class="pre">
+                      <template lwc:if={line.label}
+                        ><strong class="detail-label">{line.label}</strong>
+                      </template>
+                      {line.text}
+                    </p>
+                  </template>
+                </div>
                 <template lwc:if={f.hasFix}>
                   <div class="fix slds-m-top_x-small">
                     <lightning-icon
