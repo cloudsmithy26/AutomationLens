@@ -30,15 +30,21 @@ public with sharing class AL_RuleMixedEntry implements AL_FindingRule {
         )
       ) {
         if (automation.Type__c == 'Apex Trigger') {
-          if (!listTriggerNames.contains(automation.Developer_Name__c)) {
-            listTriggerNames.add(automation.Developer_Name__c);
+          if (
+            !listTriggerNames.contains(
+              AL_AnalysisContext.bold(automation.Developer_Name__c)
+            )
+          ) {
+            listTriggerNames.add(
+              AL_AnalysisContext.bold(automation.Developer_Name__c)
+            );
           }
           firstTrigger = firstTrigger == null ? automation : firstTrigger;
         } else if (
           automation.Type__c == 'Flow' &&
           FLOW_PHASES.contains(automation.Phase__c)
         ) {
-          listFlowLabels.add(automation.Label__c);
+          listFlowLabels.add(AL_AnalysisContext.bold(automation.Label__c));
           firstFlow = firstFlow == null ? automation : firstFlow;
         }
       }

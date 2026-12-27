@@ -29,9 +29,10 @@ public with sharing class AL_RuleNoEntryCriteria implements AL_FindingRule {
         continue;
       }
       String message =
-        automation.Label__c + ' runs on every update; add entry criteria';
+        AL_AnalysisContext.quoted(automation.Label__c) +
+        ' runs on every update; add entry criteria';
       String detail =
-        automation.Label__c +
+        AL_AnalysisContext.bold(automation.Label__c) +
         ' (' +
         analysisContext.phaseLabel(automation) +
         ') has no entry condition, so it runs on every edit of every ' +

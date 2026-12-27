@@ -43,10 +43,14 @@ public with sharing class AL_RuleLegacyAutomation implements AL_FindingRule {
       String.join(listMessageParts, ' and ') + ' to migrate to Flow';
     List<String> listNames = new List<String>();
     for (AL_Automation__c process : listProcesses) {
-      listNames.add('- Process Builder: ' + process.Label__c);
+      listNames.add(
+        '- Process Builder: ' + AL_AnalysisContext.bold(process.Label__c)
+      );
     }
     for (AL_Automation__c workflow : listWorkflows) {
-      listNames.add('- Workflow rule: ' + workflow.Label__c);
+      listNames.add(
+        '- Workflow rule: ' + AL_AnalysisContext.bold(workflow.Label__c)
+      );
     }
     String detail =
       'Salesforce has retired Process Builder and workflow rules in favour of Flow.\n' +

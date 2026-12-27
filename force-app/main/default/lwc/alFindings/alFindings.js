@@ -9,13 +9,24 @@ import { reduceErrors, SEVERITY_ICONS, SEVERITY_VARIANTS } from "c/alUtils";
 const SEVERITIES = ["Critical", "Warning", "Info"];
 const FIX_PREFIX = /^fix:\s*/i;
 
-/** Splits a finding's detail into the explanation and the "Fix:" lines, which are shown apart. */
 // A heading such as "Events:" or "Apex triggers:" at the start of a line: a few plain words, then a colon.
 const HEADING = /^([A-Z][A-Za-z -]{0,40}):\s+(.*)$/;
+// Automation names are marked **name** in the detail.
+const BOLD = /\*\*(.+?)\*\*/;
+
+/** Splits text on **name** markers into plain and bold pieces. */
+function segments(text, keyPrefix) {
+  return text.split(BOLD).map((piece, index) => ({
+    key: `${keyPrefix}-${index}`,
+    text: piece,
+    cls: index % 2 === 1 ? "name" : ""
+  }));
+}
 
 /**
  * Splits a finding's detail into explanation lines and the "Fix:" lines, which are shown apart.
- * Explanation lines that start with a heading get it as a separate label, shown in bold.
+ * Explanation lines that start with a heading get it as a separate label, shown in bold;
+ * automation names marked **name** are shown in bold too.
  */
 function splitDetail(detail) {
   const explanationLines = [];
@@ -29,12 +40,12 @@ function splitDetail(detail) {
     explanationLines.push({
       key: `line-${index}`,
       label: match ? `${match[1]}:` : null,
-      text: match ? match[2] : line
+      segments: segments(match ? match[2] : line, `line-${index}`)
     });
   });
   return {
     explanationLines,
-    fixText: fixes.join("\n"),
+    fixSegments: segments(fixes.join("\n"), "fix"),
     hasFix: fixes.length > 0
   };
 }

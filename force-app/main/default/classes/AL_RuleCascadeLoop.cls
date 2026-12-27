@@ -116,16 +116,16 @@ public with sharing class AL_RuleCascadeLoop implements AL_FindingRule {
             ' → ' +
             analysisContext.objectApiName +
             ': recursion risk (' +
-            sourceAutomation.Label__c +
+            AL_AnalysisContext.quoted(sourceAutomation.Label__c) +
             ', then ' +
-            remoteAutomation.Label__c +
+            AL_AnalysisContext.quoted(remoteAutomation.Label__c) +
             ')';
           String detail =
-            sourceAutomation.Label__c +
+            AL_AnalysisContext.bold(sourceAutomation.Label__c) +
             ' changes ' +
             otherObject +
             ' records, and ' +
-            remoteAutomation.Label__c +
+            AL_AnalysisContext.bold(remoteAutomation.Label__c) +
             ' (scanned on ' +
             otherObject +
             ') changes ' +

@@ -97,7 +97,11 @@
                       <template lwc:if={line.label}
                         ><strong class="detail-label">{line.label}</strong>
                       </template>
-                      {line.text}
+                      <template for:each={line.segments} for:item="piece"
+                        ><span key={piece.key} class={piece.cls}
+                          >{piece.text}</span
+                        ></template
+                      >
                     </p>
                   </template>
                 </div>
@@ -109,7 +113,13 @@
                       class="slds-m-right_x-small"
                     ></lightning-icon>
                     <span class="fix-label">Fix</span>
-                    <span class="pre fix-text">{f.fixText}</span>
+                    <span class="pre fix-text"
+                      ><template for:each={f.fixSegments} for:item="piece"
+                        ><span key={piece.key} class={piece.cls}
+                          >{piece.text}</span
+                        ></template
+                      ></span
+                    >
                   </div>
                 </template>
                 <div class="slds-m-top_x-small">
