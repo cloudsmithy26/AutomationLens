@@ -128,7 +128,11 @@
                       <span class="slds-text-title section-title"
                         >Handler classes:</span
                       >
-                      {a.handlerClass}
+                      <template for:each={a.handlerSegments} for:item="piece"
+                        ><span key={piece.key} class={piece.cls}
+                          >{piece.text}</span
+                        ></template
+                      >
                     </p>
                   </template>
                   <template lwc:if={a.referencedClasses}>
@@ -137,7 +141,13 @@
                     >
                       Referenced classes
                     </p>
-                    <p class="pre slds-m-bottom_small">{a.referencedClasses}</p>
+                    <p class="pre slds-m-bottom_small">
+                      <template for:each={a.referencedSegments} for:item="piece"
+                        ><span key={piece.key} class={piece.cls}
+                          >{piece.text}</span
+                        ></template
+                      >
+                    </p>
                   </template>
                   <template lwc:if={a.hasWrites}>
                     <p
@@ -161,7 +171,15 @@
                           <tr key={w.id}>
                             <td>{w.display}</td>
                             <td class="code">{w.value}</td>
-                            <td>{w.source}</td>
+                            <td>
+                              <template
+                                for:each={w.sourceSegments}
+                                for:item="piece"
+                                ><span key={piece.key} class={piece.cls}
+                                  >{piece.text}</span
+                                ></template
+                              >
+                            </td>
                             <td>{w.confidence}</td>
                           </tr>
                         </template>
@@ -184,7 +202,13 @@
                     </p>
                     <ul class="slds-list_dotted slds-m-bottom_small">
                       <template for:each={a.actionList} for:item="act">
-                        <li key={act.key}>{act.text}</li>
+                        <li key={act.key}>
+                          <template for:each={act.segments} for:item="piece"
+                            ><span key={piece.key} class={piece.cls}
+                              >{piece.text}</span
+                            ></template
+                          >
+                        </li>
                       </template>
                     </ul>
                   </template>
@@ -195,11 +219,19 @@
                       Notes
                     </p>
                     <p class="pre slds-m-bottom_small slds-text-color_weak">
-                      {a.notes}
+                      <template for:each={a.noteSegments} for:item="piece"
+                        ><span key={piece.key} class={piece.cls}
+                          >{piece.text}</span
+                        ></template
+                      >
                     </p>
                   </template>
                   <p class="slds-text-body_small slds-text-color_weak">
-                    {a.footer}
+                    <template for:each={a.footerSegments} for:item="piece"
+                      ><span key={piece.key} class={piece.cls}
+                        >{piece.text}</span
+                      ></template
+                    >
                   </p>
                 </div>
               </template>

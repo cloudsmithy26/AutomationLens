@@ -9,6 +9,57 @@ const DATE_FORMAT = new Intl.DateTimeFormat(LOCALE, {
   day: "2-digit"
 });
 
+// An Apex source such as "OppTriggerHandler:42": the class, then the line.
+const APEX_SOURCE = /^([A-Za-z_][A-Za-z0-9_]*):\d+$/;
+const USED_BY = /^(.*?) \(used by (.*)\)$/;
+
+/** Class and trigger names shown on an Apex row, so they can be shown in bold wherever they appear. */
+function componentNames(a) {
+  const names = new Set([a.developerName]);
+  if (a.type !== "Apex Trigger") {
+    return names;
+  }
+  (a.handlerClass || "").split(",").forEach((name) => names.add(name.trim()));
+  (a.referencedClasses || "").split("\n").forEach((line) => {
+    const match = USED_BY.exec(line);
+    names.add((match ? match[1] : line).trim());
+    if (match) {
+      match[2].split(",").forEach((name) => names.add(name.trim()));
+    }
+  });
+  [...(a.writes || []), ...(a.actions || [])].forEach((item) => {
+    const match = APEX_SOURCE.exec(item.source || "");
+    if (match) {
+      names.add(match[1]);
+    }
+  });
+  names.delete("");
+  names.delete(undefined);
+  return names;
+}
+
+/** Splits text into plain pieces and the names in it, which get the "name" class (bold). */
+function nameSegments(text, names, keyPrefix) {
+  if (!text) {
+    return [];
+  }
+  const escaped = [...names]
+    .sort((first, second) => second.length - first.length)
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!escaped.length) {
+    return [{ key: `${keyPrefix}-0`, text, cls: "" }];
+  }
+  const pattern = new RegExp(`\\b(${escaped.join("|")})\\b`);
+  return text
+    .split(pattern)
+    .filter((piece) => piece !== "")
+    .map((piece, index) => ({
+      key: `${keyPrefix}-${index}`,
+      text: piece,
+      cls: names.has(piece) ? "name" : ""
+    }));
+}
+
 export default class AlTimeline extends LightningElement {
   @api scanId;
   selectedEvent;
@@ -234,6 +285,7 @@ export default class AlTimeline extends LightningElement {
       );
     }
     const isExpanded = this.expanded.has(a.id);
+    const names = componentNames(a);
     const modifiedParts = [];
     if (a.lastModifiedBy) {
       modifiedParts.push(`by ${a.lastModifiedBy}`);
@@ -252,7 +304,10 @@ export default class AlTimeline extends LightningElement {
       ...a,
       step,
       badges,
-      writes,
+      writes: writes.map((w) => ({
+        ...w,
+        sourceSegments: nameSegments(w.source, names, `${w.id}-source`)
+      })),
       hasWrites: writes.length > 0,
       hasReads: reads.length > 0,
       readList: [
@@ -268,10 +323,25 @@ export default class AlTimeline extends LightningElement {
       hasActions: actions.length > 0,
       actionList: actions.map((x, i) => ({
         key: `${a.id}-${i}`,
-        text: `${x.action} ${x.targetObject} (${x.source}${x.confidence === "Likely" ? ", likely" : ""})`
+        segments: nameSegments(
+          `${x.action} ${x.targetObject} (${x.source}${x.confidence === "Likely" ? ", likely" : ""})`,
+          names,
+          `${a.id}-action-${i}`
+        )
       })),
+      handlerSegments: nameSegments(a.handlerClass, names, `${a.id}-handlers`),
+      referencedSegments: nameSegments(
+        a.referencedClasses,
+        names,
+        `${a.id}-references`
+      ),
+      noteSegments: nameSegments(a.notes, names, `${a.id}-notes`),
       summary: parts.length ? parts.join(" · ") : "no field changes detected",
-      footer: footerParts.join(" · "),
+      footerSegments: nameSegments(
+        footerParts.join(" · "),
+        names,
+        `${a.id}-footer`
+      ),
       isExpanded,
       expandIcon: isExpanded ? "utility:chevrondown" : "utility:chevronright",
       rowClass: `automation slds-p-vertical_x-small${a.id === this._highlightId ? " highlight" : ""}${a.isActive ? "" : " inactive"}`
