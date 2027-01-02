@@ -1,6 +1,6 @@
 # AutomationLens
 
-> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+> Applies to **AutomationLens v1.0.0.3 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
 
 See what runs when a Salesforce record is saved, in what order, and which fields each step writes,
 natively in your org.
@@ -26,21 +26,21 @@ Setup screens. AutomationLens scans one object and puts it all on one page.
 
 ## What you get
 
-| Feature | What it shows |
-|---|---|
-| Timeline | Every automation for one event (Insert, Update, Delete, Undelete), grouped by order-of-execution phase |
-| Field write map | For one field, every automation that reads or writes it, in the order they run |
-| Findings | Overwrites, validation rules checking values changed later, recursion loops, mixed Apex and Flow entry points, flows without entry criteria, legacy automation |
-| Dossier | One-click Markdown or PDF export to hand to your team |
+| Feature         | What it shows                                                                                                                                                  |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Timeline        | Every automation for one event (Insert, Update, Delete, Undelete), grouped by order-of-execution phase                                                         |
+| Field write map | For one field, every automation that reads or writes it, in the order they run                                                                                 |
+| Findings        | Overwrites, validation rules checking values changed later, recursion loops, mixed Apex and Flow entry points, flows without entry criteria, legacy automation |
+| Dossier         | One-click Markdown or PDF export to hand to your team                                                                                                          |
 
 AutomationLens is read-only: it never changes the automation it scans.
 
 ## At a glance
 
-| | |
-|---|---|
-| Package type | Unlocked (Salesforce 2GP), no namespace |
-| API version | 64.0 |
-| UI | Lightning Web Components |
-| Auth | Named Credential, OAuth Client Credentials Flow; no session Ids |
-| Part of | The "Lens" suite, after [DeploymentLens](https://github.com/cloudsmithy26/DeploymentLens) |
+|              |                                                                                           |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| Package type | Unlocked (Salesforce 2GP), no namespace                                                   |
+| API version  | 64.0                                                                                      |
+| UI           | Lightning Web Components                                                                  |
+| Auth         | Named Credential, OAuth Client Credentials Flow; no session Ids                           |
+| Part of      | The "Lens" suite, after [DeploymentLens](https://github.com/cloudsmithy26/DeploymentLens) |

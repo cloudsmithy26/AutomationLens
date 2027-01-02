@@ -28,13 +28,13 @@ Sample dossier: [Markdown](docs/samples/AutomationLens_Opportunity_dossier.md) Â
 
 ## Install
 
-**v1.0.0.2 beta** (package version `04tbm0000017oU9AAI`): sandboxes and scratch orgs only.
+**v1.0.0.3 beta** (package version `04tbm000001BDNxAAO`): sandboxes and scratch orgs only.
 Salesforce does not allow beta versions in production; a production link follows with the released version.
-What changed: [CHANGELOG.md](CHANGELOG.md). Coming from v1.0.0.1? Uninstall it first: beta versions can't be upgraded.
+What changed: [CHANGELOG.md](CHANGELOG.md). Coming from an earlier beta? Uninstall it first: beta versions can't be upgraded.
 
-- Sandbox: [install AutomationLens v1.0.0.2 beta](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017oU9AAI)
+- Sandbox: [install AutomationLens v1.0.0.3 beta](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm000001BDNxAAO)
   (choose **Install for Admins Only**)
-- CLI: `sf package install --package 04tbm0000017oU9AAI --target-org <your-sandbox> --wait 30`
+- CLI: `sf package install --package 04tbm000001BDNxAAO --target-org <your-sandbox> --wait 30`
 
 Then assign a permission set:
 

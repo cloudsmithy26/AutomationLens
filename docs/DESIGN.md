@@ -18,15 +18,15 @@ Builder and managed packages. Existing tools list or order automations. Automati
 
 ## Scope
 
-| Covered                          | Details                                                                                          |
-| -------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Events                           | Insert, Update, Delete, Undelete                                                                 |
-| Record-triggered flows           | Before save, after save, before delete, async and scheduled paths; entry criteria; trigger order |
-| Apex triggers                    | Events, handler classes (followed 2 levels), likely field writes, DML on other objects           |
-| Validation rules                 | Fields in the formula                                                                            |
-| Workflow rules / Process Builder | Criteria, field updates, actions; flagged for migration                                          |
-| Other                            | Duplicate rules, assignment rules (Lead, Case), roll-up summaries on parents                     |
-| Managed packages                 | Listed by name and namespace; contents hidden                                                    |
+| Covered                          | Details                                                                                               |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Events                           | Insert, Update, Delete, Undelete                                                                      |
+| Record-triggered flows           | Before save, after save, before delete, async and scheduled paths; entry criteria; trigger order      |
+| Apex triggers                    | Events, handler and referenced classes (followed 2 levels), likely field writes, DML on other objects |
+| Validation rules                 | Fields in the formula                                                                                 |
+| Workflow rules / Process Builder | Criteria, field updates, actions; flagged for migration                                               |
+| Other                            | Duplicate rules, assignment rules (Lead, Case), roll-up summaries on parents                          |
+| Managed packages                 | Listed by name and namespace; contents hidden                                                         |
 
 Not in v1: scanning another org, full Apex parsing, debug-log replay, approval processes and
 escalation rules, platform-event flows, and any change to automation.
@@ -72,13 +72,13 @@ AL_Scan__c ─┬─< AL_Automation__c ─┬─< AL_Field_Touch__c
             └─< AL_Finding__c (looks up 1 or 2 automations)
 ```
 
-| Object              | One record is               | Key fields                                                                                                                                                                                    |
-| ------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| AL_Scan__c          | One scan of one object      | Object_API_Name__c, Events__c, Status__c (Queued → Collecting → Parsing → Analyzing → Complete / Failed), Items_Total__c, Items_Processed__c, Warnings__c, Error_Message__c, Previous_Scan__c |
-| AL_Automation__c    | One automation in one phase | Type__c, Developer_Name__c, Phase__c, Phase_Sequence__c, Order_In_Phase__c, Events__c, Entry_Condition__c, Parse_Confidence__c (Certain, Likely, Not parsed), Is_Managed__c, Setup_URL__c     |
-| AL_Field_Touch__c   | One field read or written   | Object_API_Name__c, Field_API_Name__c, Access__c (Read, Write), Confidence__c, Value_Expression__c, Source_Element__c, Is_Unknown_Field__c                                                    |
-| AL_Object_Action__c | DML on another object       | Target_Object__c, Action__c (Create, Update, Delete, Publish Event, Outbound Message)                                                                                                         |
-| AL_Finding__c       | One issue                   | Rule_Code__c, Severity__c, Event__c, Field_API_Name__c, Message__c, Detail__c, Status__c (New, Acknowledged, Ignored), Fingerprint__c                                                         |
+| Object              | One record is               | Key fields                                                                                                                                                                                                                         |
+| ------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AL_Scan__c          | One scan of one object      | Object_API_Name__c, Events__c, Status__c (Queued → Collecting → Parsing → Analyzing → Complete / Failed), Items_Total__c, Items_Processed__c, Warnings__c, Error_Message__c, Previous_Scan__c                                      |
+| AL_Automation__c    | One automation in one phase | Type__c, Developer_Name__c, Phase__c, Phase_Sequence__c, Order_In_Phase__c, Events__c, Entry_Condition__c, Parse_Confidence__c (Certain, Likely, Not parsed), Is_Managed__c, Setup_URL__c, Handler_Class__c, Referenced_Classes__c |
+| AL_Field_Touch__c   | One field read or written   | Object_API_Name__c, Field_API_Name__c, Access__c (Read, Write), Confidence__c, Value_Expression__c, Source_Element__c, Is_Unknown_Field__c                                                                                         |
+| AL_Object_Action__c | DML on another object       | Target_Object__c, Action__c (Create, Update, Delete, Publish Event, Outbound Message)                                                                                                                                              |
+| AL_Finding__c       | One issue                   | Rule_Code__c, Severity__c, Event__c, Field_API_Name__c, Message__c, Detail__c, Status__c (New, Acknowledged, Ignored), Fingerprint__c                                                                                              |
 
 Configuration lives in custom metadata, so behaviour changes without code:
 
@@ -105,18 +105,25 @@ To keep noise down:
 - Writers whose conditions test the same picklist or checkbox for different values are skipped.
 - Findings that rely on a Likely (Apex) write are capped at Warning.
 - Acknowledged and Ignored statuses carry over to the next scan through `Fingerprint__c`.
+- Messages put automation names in double quotes. Details mark them `**bold**` and put the fix on
+  its own `Fix:` line; the findings tab and the dossier show both set apart.
 
 ## Parsing notes
 
 - **Apex**: comments and string literals are stripped, then the `AL_Apex_Pattern__mdt` regexes run.
   Variable types come from declarations in the source, so no callout per class is needed. Both
   `update listRecords;` and `update as user listRecords;` are recognised. Results are Likely, and
-  anything the patterns can't resolve is noted, never dropped. `put()` on a Map, or on a record of
-  another object, is not reported as a dynamic field write. DML on generic `SObject` variables (shared
-  DML helpers) and DML on variables of unknown type give one note per class.
+  anything the patterns can't resolve is noted, never dropped. `put()` writes are resolved when the
+  field name is a string literal (`opp.put('Amount', x)`), a `String` variable or constant set to one
+  literal, or a field token (`Opportunity.Amount`). `put()` on a Map, on `map.get(key)` of a Map whose
+  values aren't records of the object, or on a record of another object is not a field write. Only
+  names computed at run time are noted, with the line and the expression. DML on generic `SObject`
+  variables (shared DML helpers) and DML on variables of unknown type give one note per class.
 - **Triggers** become two rows (before and after phase). Each handler class gets a context: a class
   whose name contains `Before` or `After` (not both) gets that context; any other class takes the context
-  of the class that calls it. Writes, DML, notes and handler names go on the matching row. Code shared by
+  of the class that calls it. Writes, DML, notes and handler names go on the matching row. Classes below
+  the handlers (called classes and `extends` base classes) are listed in `Referenced_Classes__c` with the
+  classes that use them. Code shared by
   both contexts puts its writes on the before row and its DML on the after row. Each async or scheduled flow path is its own row.
 - **Fields** are checked against the describe; unknown names are kept and flagged.
 - **Managed** flows and triggers get a row with no touches, so the order stays complete.

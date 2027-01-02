@@ -4,6 +4,7 @@
  * then field assignments on variables typed as the scanned object and DML on typed variables are found.
  * Handler classes are followed up to AL_Setting__mdt.Apex_Follow_Depth levels, one query per level.
  * Each class gets a trigger context (before, after or both) from its name or from the classes that call it.
+ * put() calls are resolved when the field name is a string literal, a String constant or an Object.Field token.
  * Source bodies are never stored: only field names, class names and line numbers.
  */
 public with sharing class AL_ApexScanner {
@@ -17,6 +18,13 @@ public with sharing class AL_ApexScanner {
    */
   private static final Integer SEGMENT_CHARS = 8000;
   private static final Integer MAX_LINES_LISTED = 10;
+  private static final Integer MAX_PUT_VALUE_CHARS = 2000;
+  private static final Set<String> TRIGGER_RECORD_NAMES = new Set<String>{
+    'new',
+    'newmap',
+    'old',
+    'oldmap'
+  };
 
   /**
    * @description One field assignment found in Apex.
@@ -48,18 +56,38 @@ public with sharing class AL_ApexScanner {
   }
 
   /**
+   * @description One class reached below the handler classes, with the units that call it.
+   */
+  public class Reference {
+    public String className;
+    public List<String> listCallers = new List<String>();
+
+    /**
+     * @description The class name with its callers, for display.
+     * @return for example "OppHelper (used by OppAfterHandler)"
+     */
+    public String describe() {
+      return listCallers.isEmpty()
+        ? className
+        : className + ' (used by ' + String.join(listCallers, ', ') + ')';
+    }
+  }
+
+  /**
    * @description Everything found in a trigger and the classes it calls.
    */
   public class Result {
     public List<Write> listWrites = new List<Write>();
     public List<Dml> listDmls = new List<Dml>();
     public List<String> listHandlers = new List<String>();
+    public List<Reference> listReferences = new List<Reference>();
     public List<Note> listNotes = new List<Note>();
     public Boolean isDynamic = false;
     public Set<String> setScannedUnits = new Set<String>();
     public Map<String, String> mapContextsByUnit = new Map<String, String>();
     private Set<String> setWriteKeys = new Set<String>();
     private Set<String> setDmlKeys = new Set<String>();
+    private Map<String, List<String>> mapCallersByClass = new Map<String, List<String>>();
 
     /**
      * @description Trigger context of a scanned unit.
@@ -85,6 +113,22 @@ public with sharing class AL_ApexScanner {
       return listTexts;
     }
 
+    private void addCallers(String callerName, Set<String> setCalls) {
+      for (String calledName : setCalls) {
+        String lowerName = calledName.toLowerCase();
+        if (lowerName == callerName.toLowerCase()) {
+          continue;
+        }
+        if (!mapCallersByClass.containsKey(lowerName)) {
+          mapCallersByClass.put(lowerName, new List<String>());
+        }
+        List<String> listCallers = mapCallersByClass.get(lowerName);
+        if (!listCallers.contains(callerName)) {
+          listCallers.add(callerName);
+        }
+      }
+    }
+
     private void addNote(String unitName, String text) {
       Note scanNote = new Note();
       scanNote.unit = unitName;
@@ -98,9 +142,21 @@ public with sharing class AL_ApexScanner {
     Integer startOffset;
     Integer endOffset;
     List<String> listGroups = new List<String>();
+    List<Integer> listGroupStarts = new List<Integer>();
+    List<Integer> listGroupEnds = new List<Integer>();
 
     String groupAt(Integer groupIndex) {
       return groupIndex < listGroups.size() ? listGroups[groupIndex] : null;
+    }
+
+    Integer groupStart(Integer groupIndex) {
+      return groupIndex < listGroupStarts.size()
+        ? listGroupStarts[groupIndex]
+        : -1;
+    }
+
+    Integer groupEnd(Integer groupIndex) {
+      return groupIndex < listGroupEnds.size() ? listGroupEnds[groupIndex] : -1;
     }
   }
 
@@ -151,6 +207,7 @@ public with sharing class AL_ApexScanner {
     scanResult.setScannedUnits.add(triggerName.toLowerCase());
     scanResult.mapContextsByUnit.put(triggerName.toLowerCase(), CONTEXT_BOTH);
     Set<String> setFirstLevelCalls = scanUnit(triggerName, body, scanResult);
+    scanResult.addCallers(triggerName, setFirstLevelCalls);
     followClasses(
       contextsOfCalls(
         setFirstLevelCalls,
@@ -225,10 +282,31 @@ public with sharing class AL_ApexScanner {
         );
       }
     }
+    Map<String, String> mapValueTypesByMapVariable = new Map<String, String>();
     for (Hit mapHit : hitsOf('MAP_VAR', listSegmentStarts, listSegments)) {
       if (mapHit.groupAt(1) != null) {
-        setMapVariables.add(mapHit.groupAt(1).toLowerCase());
+        String mapVariable = mapHit.groupAt(1).toLowerCase();
+        setMapVariables.add(mapVariable);
+        mapValueTypesByMapVariable.put(
+          mapVariable,
+          mapValueType(mapHit.groupAt(0))
+        );
       }
+    }
+    Map<String, Set<String>> mapValuesByConstant = new Map<String, Set<String>>();
+    for (
+      Hit constantHit : hitsOf('STRING_CONST', listSegmentStarts, listSegments)
+    ) {
+      String constantName = constantHit.groupAt(1);
+      String literal = literalAt(body, constantHit.endOffset - 1);
+      if (constantName == null || literal == null) {
+        continue;
+      }
+      String lowerName = constantName.toLowerCase();
+      if (!mapValuesByConstant.containsKey(lowerName)) {
+        mapValuesByConstant.put(lowerName, new Set<String>());
+      }
+      mapValuesByConstant.get(lowerName).add(literal);
     }
 
     for (
@@ -245,22 +323,13 @@ public with sharing class AL_ApexScanner {
       ) {
         continue;
       }
-      String field = assignHit.groupAt(2);
-      String canonical = AL_Schema.canonicalField(scannedObject, field);
-      String source =
-        unitName +
-        ':' +
-        lineOf(listLineStarts, assignHit.startOffset);
-      if (!scanResult.setWriteKeys.add((field + '|' + source).toLowerCase())) {
-        continue;
-      }
-      Write fieldWrite = new Write();
-      fieldWrite.field = canonical == null ? field : canonical;
-      fieldWrite.unknown = canonical == null;
-      fieldWrite.source = source;
-      fieldWrite.unit = unitName;
-      fieldWrite.value = valueAfter(body, assignHit.endOffset);
-      scanResult.listWrites.add(fieldWrite);
+      addWrite(
+        scanResult,
+        unitName,
+        assignHit.groupAt(2),
+        lineOf(listLineStarts, assignHit.startOffset),
+        valueAfter(body, assignHit.endOffset)
+      );
     }
 
     List<String> listGenericDmlLines = new List<String>();
@@ -316,25 +385,70 @@ public with sharing class AL_ApexScanner {
       );
     }
 
+    TypeLookup typeLookup = new TypeLookup();
+    typeLookup.mapTypesByVariable = mapTypesByVariable;
+    typeLookup.setGenericVariables = setGenericVariables;
+    typeLookup.setMapVariables = setMapVariables;
+    typeLookup.mapValueTypesByMapVariable = mapValueTypesByMapVariable;
+    List<String> listUnresolvedPuts = new List<String>();
     for (Hit dynamicHit : hitsOf('DYNAMIC', listSegmentStarts, listSegments)) {
-      if (
-        isDynamicWrite(
-          dynamicHit.groupAt(1),
-          mapTypesByVariable,
-          setMapVariables
-        )
-      ) {
-        scanResult.isDynamic = true;
-        scanResult.addNote(
-          unitName,
-          'Dynamic field write (put) in ' +
-            unitName +
-            ':' +
-            lineOf(listLineStarts, dynamicHit.startOffset) +
-            ' could not be resolved.'
-        );
-        break;
+      String receiverType = putReceiverType(dynamicHit, typeLookup);
+      if (receiverType == NOT_A_RECORD) {
+        continue;
       }
+      Integer lineNumber = lineOf(listLineStarts, dynamicHit.startOffset);
+      Integer argumentEnd = dynamicHit.groupEnd(3);
+      Integer commaIndex = argumentEnd < 0
+        ? -1
+        : nextNonBlank(cleanBody, argumentEnd);
+      Boolean isSimpleArgument =
+        commaIndex >= 0 &&
+        cleanBody.substring(commaIndex, commaIndex + 1) == ',';
+      String field = isSimpleArgument
+        ? resolvePutField(
+            body,
+            dynamicHit.groupAt(3),
+            dynamicHit.groupStart(3),
+            mapValuesByConstant
+          )
+        : null;
+      if (field != null) {
+        Boolean isScannedRecord = receiverType != null;
+        if (
+          isScannedRecord ||
+          AL_Schema.canonicalField(scannedObject, field) != null
+        ) {
+          addWrite(
+            scanResult,
+            unitName,
+            field,
+            lineNumber,
+            putValue(body, cleanBody, commaIndex)
+          );
+        }
+        continue;
+      }
+      String argumentText = dynamicHit.groupAt(3) == null
+        ? ''
+        : dynamicHit.groupAt(3).trim();
+      listUnresolvedPuts.add(
+        'line ' +
+          lineNumber +
+          (String.isBlank(argumentText) || !isSimpleArgument
+            ? ''
+            : ' (' + argumentText + ')')
+      );
+    }
+    if (!listUnresolvedPuts.isEmpty()) {
+      scanResult.isDynamic = true;
+      scanResult.addNote(
+        unitName,
+        'Dynamic field write (put) in ' +
+          unitName +
+          ': ' +
+          listedItems(listUnresolvedPuts) +
+          '. The field name is computed at run time, so the field written could not be resolved.'
+      );
     }
     for (
       Hit handlerHit : hitsOf('HANDLER_CALL', listSegmentStarts, listSegments)
@@ -349,24 +463,215 @@ public with sharing class AL_ApexScanner {
     return setCalls;
   }
 
+  /** Marks a put() receiver that is a Map or a record of another object. */
+  private static final String NOT_A_RECORD = '#not-a-record';
+
+  /** The variable types of one unit, used to decide what a put() is called on. */
+  private class TypeLookup {
+    Map<String, String> mapTypesByVariable;
+    Set<String> setGenericVariables;
+    Set<String> setMapVariables;
+    Map<String, String> mapValueTypesByMapVariable;
+  }
+
   /**
-   * A put() may write a field of the scanned object unless its receiver is a Map
-   * or a record of another object. Patterns without a receiver group always count.
+   * What a put() is called on. Group 1 of the DYNAMIC pattern is the receiver and group 2 an optional
+   * accessor (.get(...) or [...]). Returns the scanned object for its records, null when the type is unknown
+   * or generic (it may still be a record of the scanned object), and NOT_A_RECORD for a Map or a record of
+   * another object.
    */
-  private Boolean isDynamicWrite(
-    String receiver,
-    Map<String, String> mapTypesByVariable,
-    Set<String> setMapVariables
-  ) {
+  private String putReceiverType(Hit dynamicHit, TypeLookup typeLookup) {
+    String receiver = dynamicHit.groupAt(1);
     if (receiver == null) {
-      return true;
+      return null;
     }
     String lowerReceiver = receiver.toLowerCase();
-    if (setMapVariables.contains(lowerReceiver)) {
-      return false;
+    String elementType;
+    if (dynamicHit.groupAt(2) == null) {
+      if (typeLookup.setMapVariables.contains(lowerReceiver)) {
+        return NOT_A_RECORD;
+      }
+      elementType = typeLookup.mapTypesByVariable.get(lowerReceiver);
+    } else if (
+      typeLookup.mapValueTypesByMapVariable.containsKey(lowerReceiver)
+    ) {
+      String valueType = typeLookup.mapValueTypesByMapVariable.get(
+        lowerReceiver
+      );
+      if (valueType == null || valueType.equalsIgnoreCase('SObject')) {
+        return null;
+      }
+      if (!AL_Schema.isSObjectType(valueType)) {
+        return NOT_A_RECORD;
+      }
+      elementType = AL_Schema.canonicalObject(valueType);
+    } else if (TRIGGER_RECORD_NAMES.contains(lowerReceiver)) {
+      elementType = scannedObject;
+    } else {
+      elementType = typeLookup.mapTypesByVariable.get(lowerReceiver);
     }
-    String receiverType = mapTypesByVariable.get(lowerReceiver);
-    return receiverType == null || receiverType.equalsIgnoreCase(scannedObject);
+    if (elementType == null) {
+      return null;
+    }
+    return elementType.equalsIgnoreCase(scannedObject)
+      ? scannedObject
+      : NOT_A_RECORD;
+  }
+
+  /**
+   * The field a put() writes: a string literal, a String constant with a single value in this unit,
+   * or an Object.Field token of the scanned object. Null when it is computed at run time.
+   */
+  private String resolvePutField(
+    String body,
+    String argument,
+    Integer argumentStart,
+    Map<String, Set<String>> mapValuesByConstant
+  ) {
+    if (argument == null || argumentStart < 0) {
+      return null;
+    }
+    String trimmed = argument.trim();
+    if (trimmed.startsWith('\'')) {
+      String literal = literalAt(body, body.indexOf('\'', argumentStart));
+      return isIdentifier(literal) ? literal : null;
+    }
+    if (isIdentifier(trimmed)) {
+      Set<String> setValues = mapValuesByConstant.get(trimmed.toLowerCase());
+      if (setValues != null && setValues.size() == 1) {
+        String constantValue = new List<String>(setValues)[0];
+        return isIdentifier(constantValue) ? constantValue : null;
+      }
+      return null;
+    }
+    List<String> listParts = trimmed.replaceAll('\\s', '').split('\\.');
+    if (
+      listParts.size() == 3 &&
+      listParts[0].equalsIgnoreCase('Schema') &&
+      listParts[1].equalsIgnoreCase(scannedObject)
+    ) {
+      return listParts[2];
+    }
+    if (
+      listParts.size() == 2 &&
+      listParts[0].equalsIgnoreCase(scannedObject) &&
+      isIdentifier(listParts[1])
+    ) {
+      return listParts[1];
+    }
+    return null;
+  }
+
+  private void addWrite(
+    Result scanResult,
+    String unitName,
+    String field,
+    Integer lineNumber,
+    String value
+  ) {
+    String source = unitName + ':' + lineNumber;
+    if (!scanResult.setWriteKeys.add((field + '|' + source).toLowerCase())) {
+      return;
+    }
+    String canonical = AL_Schema.canonicalField(scannedObject, field);
+    Write fieldWrite = new Write();
+    fieldWrite.field = canonical == null ? field : canonical;
+    fieldWrite.unknown = canonical == null;
+    fieldWrite.source = source;
+    fieldWrite.unit = unitName;
+    fieldWrite.value = value;
+    scanResult.listWrites.add(fieldWrite);
+  }
+
+  /** Value type of a Map declaration such as "Map<Id, Opportunity> mapX": the text after the top-level comma. */
+  private static String mapValueType(String declaration) {
+    if (declaration == null) {
+      return null;
+    }
+    Integer openIndex = declaration.indexOf('<');
+    Integer closeIndex = declaration.lastIndexOf('>');
+    if (openIndex < 0 || closeIndex <= openIndex) {
+      return null;
+    }
+    String generics = declaration.substring(openIndex + 1, closeIndex);
+    Integer depth = 0;
+    for (Integer charIndex = 0; charIndex < generics.length(); charIndex++) {
+      String character = generics.substring(charIndex, charIndex + 1);
+      if (character == '<') {
+        depth++;
+      } else if (character == '>') {
+        depth--;
+      } else if (character == ',' && depth == 0) {
+        return generics.substring(charIndex + 1).trim();
+      }
+    }
+    return null;
+  }
+
+  /** The contents of the string literal whose opening quote is at quoteIndex, from the original source. */
+  private static String literalAt(String body, Integer quoteIndex) {
+    if (
+      quoteIndex < 0 ||
+      quoteIndex >= body.length() ||
+      body.substring(quoteIndex, quoteIndex + 1) != '\''
+    ) {
+      return null;
+    }
+    Integer endPosition = endOfString(body, quoteIndex + 1);
+    if (
+      endPosition - 1 <= quoteIndex ||
+      body.substring(endPosition - 1, endPosition) != '\''
+    ) {
+      return null;
+    }
+    return body.substring(quoteIndex + 1, endPosition - 1).trim();
+  }
+
+  /** The value argument of a put(): from the comma after the field name to the closing parenthesis. */
+  private static String putValue(
+    String body,
+    String cleanBody,
+    Integer commaIndex
+  ) {
+    Integer depth = 0;
+    Integer limitIndex = Math.min(
+      cleanBody.length(),
+      commaIndex + MAX_PUT_VALUE_CHARS
+    );
+    for (
+      Integer charIndex = commaIndex + 1; charIndex < limitIndex; charIndex++
+    ) {
+      String character = cleanBody.substring(charIndex, charIndex + 1);
+      if (character == '(' || character == '{' || character == '[') {
+        depth++;
+      } else if (character == ')' || character == '}' || character == ']') {
+        if (depth == 0) {
+          return AL_Util.trunc(
+            body.substring(commaIndex + 1, charIndex).normalizeSpace(),
+            255
+          );
+        }
+        depth--;
+      } else if (character == ';') {
+        break;
+      }
+    }
+    return null;
+  }
+
+  private static Integer nextNonBlank(String text, Integer fromIndex) {
+    Integer position = fromIndex;
+    while (
+      position < text.length() &&
+      text.substring(position, position + 1).isWhitespace()
+    ) {
+      position++;
+    }
+    return position < text.length() ? position : -1;
+  }
+
+  private static Boolean isIdentifier(String text) {
+    return text != null && Pattern.matches('[A-Za-z_][A-Za-z0-9_]*', text);
   }
 
   private void addDml(
@@ -487,15 +792,21 @@ public with sharing class AL_ApexScanner {
       scanResult.mapContextsByUnit.put(lowerName, context);
       if (isFirstLevel) {
         scanResult.listHandlers.add(className);
+      } else {
+        Reference classReference = new Reference();
+        classReference.className = className;
+        List<String> listCallers = scanResult.mapCallersByClass.get(lowerName);
+        if (listCallers != null) {
+          classReference.listCallers.addAll(listCallers);
+        }
+        scanResult.listReferences.add(classReference);
       }
       if (classBody == null || classBody == '(hidden)') {
         continue;
       }
-      contextsOfCalls(
-        scanUnit(className, classBody, scanResult),
-        context,
-        mapNextLevel
-      );
+      Set<String> setCalls = scanUnit(className, classBody, scanResult);
+      scanResult.addCallers(className, setCalls);
+      contextsOfCalls(setCalls, context, mapNextLevel);
     }
     followClasses(mapNextLevel, level + 1, scanResult, false);
   }
@@ -529,7 +840,18 @@ public with sharing class AL_ApexScanner {
             groupIndex <= segmentMatcher.groupCount();
             groupIndex++
           ) {
-            patternHit.listGroups.add(segmentMatcher.group(groupIndex));
+            String groupText = segmentMatcher.group(groupIndex);
+            patternHit.listGroups.add(groupText);
+            patternHit.listGroupStarts.add(
+              groupText == null
+                ? -1
+                : segmentOffset + segmentMatcher.start(groupIndex)
+            );
+            patternHit.listGroupEnds.add(
+              groupText == null
+                ? -1
+                : segmentOffset + segmentMatcher.end(groupIndex)
+            );
           }
           listHits.add(patternHit);
         }

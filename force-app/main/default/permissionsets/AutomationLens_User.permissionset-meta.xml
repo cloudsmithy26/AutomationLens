@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version="1.0" encoding="UTF-8" ?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <applicationVisibilities>
         <application>AutomationLens</application>
@@ -39,7 +39,8 @@
     <description>Read all AutomationLens data and run scans.</description>
     <externalCredentialPrincipalAccesses>
         <enabled>true</enabled>
-        <externalCredentialPrincipal>AL_Self_EC-Admin</externalCredentialPrincipal>
+        <externalCredentialPrincipal
+    >AL_Self_EC-Admin</externalCredentialPrincipal>
     </externalCredentialPrincipalAccesses>
     <fieldPermissions>
         <editable>true</editable>
@@ -119,6 +120,11 @@
     <fieldPermissions>
         <editable>true</editable>
         <field>AL_Automation__c.Phase__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>AL_Automation__c.Referenced_Classes__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>

@@ -199,16 +199,38 @@ public with sharing class AL_ApexTriggerCollector implements AL_Collector {
           .add(handlerName);
       }
     }
+    List<String> listBeforeReferences = new List<String>();
+    List<String> listAfterReferences = new List<String>();
+    for (AL_ApexScanner.Reference classReference : scanResult.listReferences) {
+      for (
+        AL_ParseResult.Entry entry : entriesFor(
+          scanResult.contextOf(classReference.className),
+          beforeEntry,
+          afterEntry
+        )
+      ) {
+        (entry === beforeEntry ? listBeforeReferences : listAfterReferences)
+          .add(classReference.describe());
+      }
+    }
     if (beforeEntry != null) {
       beforeEntry.automation.Handler_Class__c = AL_Util.trunc(
         String.join(listBeforeHandlers, ', '),
         255
+      );
+      beforeEntry.automation.Referenced_Classes__c = AL_Util.trunc(
+        String.join(listBeforeReferences, '\n'),
+        32768
       );
     }
     if (afterEntry != null) {
       afterEntry.automation.Handler_Class__c = AL_Util.trunc(
         String.join(listAfterHandlers, ', '),
         255
+      );
+      afterEntry.automation.Referenced_Classes__c = AL_Util.trunc(
+        String.join(listAfterReferences, '\n'),
+        32768
       );
     }
     Boolean isNotParsed =

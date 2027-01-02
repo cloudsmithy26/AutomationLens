@@ -1,6 +1,6 @@
 # Configuration
 
-> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+> Applies to **AutomationLens v1.0.0.3 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
 
 One-time setup per org, about 5 minutes, done as a System Administrator.
 
@@ -98,15 +98,16 @@ Other custom metadata:
 
 `AL_Apex_Pattern__mdt` pattern types, by `Pattern_Type__c`:
 
-| Type           | Capture groups                   | Shipped records                            |
-| -------------- | -------------------------------- | ------------------------------------------ |
-| `HANDLER_CALL` | 1 = class name                   | Handler_New, Handler_Static                |
-| `VAR_TYPE`     | 1 = type, 2 = variable           | Var_Declaration, Var_Collection, Var_Array |
-| `MAP_VAR`      | 1 = Map variable                 | Var_Map                                    |
-| `FIELD_ASSIGN` | 1 = variable, 2 = field          | Field_Assign                               |
-| `DML_VAR`      | 1 = operation, 2 = variable      | Dml_Statement, Dml_Database, Dml_Publish   |
-| `DML_NEW`      | 1 = operation, 2 = SObject type  | Dml_New                                    |
-| `DYNAMIC`      | optional 1 = receiver of `put()` | Dynamic_Put                                |
+| Type           | Capture groups                                                                                       | Shipped records                              |
+| -------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `HANDLER_CALL` | 1 = class name                                                                                       | Handler_New, Handler_Static, Handler_Extends |
+| `VAR_TYPE`     | 1 = type, 2 = variable                                                                               | Var_Declaration, Var_Collection, Var_Array   |
+| `MAP_VAR`      | 1 = Map variable                                                                                     | Var_Map                                      |
+| `FIELD_ASSIGN` | 1 = variable, 2 = field                                                                              | Field_Assign                                 |
+| `DML_VAR`      | 1 = operation, 2 = variable                                                                          | Dml_Statement, Dml_Database, Dml_Publish     |
+| `DML_NEW`      | 1 = operation, 2 = SObject type                                                                      | Dml_New                                      |
+| `DYNAMIC`      | optional 1 = receiver of `put()`, optional 2 = accessor (`.get(...)` or `[...]`), 3 = field argument | Dynamic_Put                                  |
+| `STRING_CONST` | 1 = variable; the match must end at the opening quote of the literal                                 | String_Constant                              |
 
 Patterns run on segments of about 8,000 characters, so a pattern can't match across a segment boundary.
 Keep each regex to a single statement.

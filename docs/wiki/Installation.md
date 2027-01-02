@@ -1,6 +1,6 @@
 # Installation
 
-> Applies to **AutomationLens v1.0.0.2 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+> Applies to **AutomationLens v1.0.0.3 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
 
 ## Requirements
 
@@ -13,22 +13,22 @@ Log in to the target org, then open the install URL:
 
 | Org type                       | Install URL                                                                      |
 | ------------------------------ | -------------------------------------------------------------------------------- |
-| Sandbox                        | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017oU9AAI |
+| Sandbox                        | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm000001BDNxAAO |
 | Production / Developer Edition | Available with the released (non-beta) version                                   |
 
 > **v1.0 is a beta.** Salesforce allows beta package versions only in sandboxes and scratch orgs.
 > A production install link will be added here when the version is released. Get the current
 > `04t…` version Id from the [Releases page](https://github.com/cloudsmithy26/AutomationLens/releases).
 
-> **Upgrading from v1.0.0.1?** Beta versions can't be upgraded. Uninstall v1.0.0.1 first (this deletes
-> its scans), then install v1.0.0.2. See the [Changelog](https://github.com/cloudsmithy26/AutomationLens/blob/main/CHANGELOG.md).
+> **Upgrading from an earlier beta?** Beta versions can't be upgraded. Uninstall the old version first
+> (this deletes its scans), then install v1.0.0.3. See the [Changelog](https://github.com/cloudsmithy26/AutomationLens/blob/main/CHANGELOG.md).
 
 Choose **Install for Admins Only** (recommended). Users get access through a permission set.
 
 CLI alternative:
 
 ```bash
-sf package install --package 04tbm0000017oU9AAI --target-org <your-org> --wait 30
+sf package install --package 04tbm000001BDNxAAO --target-org <your-org> --wait 30
 ```
 
 ### Deploy from source instead

@@ -1,6 +1,6 @@
 # FAQ
 
-> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+> Applies to **AutomationLens v1.0.0.3 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
 
 **Does AutomationLens change my automation?**
 No. It is read-only. It never deploys metadata and only writes to its own objects.
@@ -29,7 +29,7 @@ rules, assignment rules (Lead and Case) and roll-up summaries. Managed-package i
 **What isn't covered?**
 Approval processes, escalation and entitlement rules, platform-event-triggered flows, CDC
 subscribers, and scanning a different org. It also doesn't replay a real transaction; it shows what
-*can* run, based on metadata.
+_can_ run, based on metadata.
 
 **How accurate are the Apex results?**
 Flow, validation rule, workflow and Process Builder results come straight from metadata and are

@@ -1,6 +1,6 @@
 # User guide
 
-> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+> Applies to **AutomationLens v1.0.0.3 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
 
 Open App Launcher > **AutomationLens**. Everything happens on the one workbench tab: a list of scans,
 and for each scan the **Timeline**, **Field write map** and **Findings** tabs.
@@ -29,13 +29,14 @@ Collector warnings (for example, a type that could not be read without the
 
 Everything that runs for one **Event**, grouped by order-of-execution phase: before-save flows, before
 triggers, validation rules, duplicate rules, after triggers, assignment rules, workflow rules, Process
-Builder, after-save flows, roll-up summaries and async paths.
+Builder, after-save flows, roll-up summaries and async paths. The Timeline opens on **Insert**.
 
 - Filter by **Type**. Turn on **Show empty phases** to see the full order of execution, including
   phases with nothing in them.
 - Expand an automation to see its **Entry condition**, the fields it **Reads** and **Writes** (with the
   value and where in the automation), **Records on other objects** it creates or updates, handler
-  classes and notes.
+  classes, **Referenced classes** (the classes those handlers use, with who uses them) and notes.
+  Class and trigger names are shown in bold.
 - **Open in Setup** goes to Flow Builder, the rule or the Apex class.
 - Badges mark confidence: **Likely** for Apex (pattern-based), **Not parsed** where contents can't be
   read, and managed-package items.
@@ -48,7 +49,8 @@ Builder, after-save flows, roll-up summaries and async paths.
 
 Type a **Field** (StageName, Probability, Amount…) to see every automation that reads or writes it,
 in execution order, with phase, events, access, value, where and confidence. Turn on **Writes only**
-to hide reads. Click an automation to jump to it on the Timeline.
+to hide reads. Click an automation to jump to it on the Timeline, which switches to an event the
+automation runs on.
 
 This answers "why did this field change?" without opening Setup.
 
@@ -57,7 +59,8 @@ This answers "why did this field change?" without opening Setup.
 ![Findings](https://github.com/cloudsmithy26/AutomationLens/raw/main/docs/media/findings.png)
 
 Findings are sorted most severe first. Each has a message, **Details and fix**, and links to the one or
-two automations involved.
+two automations involved. Automation names are in quotes in the message and bold in the details, and
+the suggested fix is shown in its own green **Fix** box.
 
 | Code              | Severity | Fires when                                                                                                  |
 | ----------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
@@ -84,8 +87,9 @@ See a [sample Markdown dossier](https://github.com/cloudsmithy26/AutomationLens/
 ## Good to know
 
 - Results are a snapshot from the time of the scan. Rescan after changing automation.
-- Apex field writes come from pattern matching, so they are marked **Likely**. Dynamic code such as
-  `record.put(fieldName, value)` and complex trigger frameworks are noted, never silently dropped.
+- Apex field writes come from pattern matching, so they are marked **Likely**. `record.put('Field', value)`
+  and `put()` with a String constant or field token are resolved; field names computed at run time and
+  complex trigger frameworks are noted, never silently dropped.
 - A trigger shows as a before row and an after row. Handler classes named `...Before...` or
   `...After...` (and the classes they call) appear only on that row; shared classes appear on both,
   with their field writes on the before row.

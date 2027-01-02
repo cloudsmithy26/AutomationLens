@@ -14,7 +14,7 @@
         <field>Regex__c</field>
         <value
       xsi:type="xsd:string"
-    >\bMap\s*&lt;[^;=(){}]*&gt;\s+([A-Za-z_][A-Za-z0-9_]*)</value>
+    >\bMap\s*&lt;[^;=(){}]*?&gt;\s+([A-Za-z_][A-Za-z0-9_]*)</value>
     </values>
     <values>
         <field>Enabled__c</field>

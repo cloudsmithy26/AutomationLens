@@ -12,11 +12,11 @@ using the packaged **AL_Self** Named Credential. You do this once per org, as a 
 
 ## 1. Install and assign the permission set
 
-Install the package (v1.0.0.2 beta, sandboxes and scratch orgs only):
-[sandbox install link](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017oU9AAI), or
+Install the package (v1.0.0.3 beta, sandboxes and scratch orgs only):
+[sandbox install link](https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm000001BDNxAAO), or
 
 ```bash
-sf package install --package 04tbm0000017oU9AAI --target-org <your-org> --wait 30
+sf package install --package 04tbm000001BDNxAAO --target-org <your-org> --wait 30
 sf org assign permset --name AutomationLens_Admin --target-org <your-org>
 ```
 

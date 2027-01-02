@@ -1,6 +1,6 @@
 # Troubleshooting
 
-> Applies to **AutomationLens v1.0 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
+> Applies to **AutomationLens v1.0.0.3 (beta)**. Report problems on [GitHub Issues](https://github.com/cloudsmithy26/AutomationLens/issues).
 
 The **AutomationLens Setup** tab diagnoses most connection problems and shows a fix with each
 failure. Full reference:
@@ -31,16 +31,17 @@ failure. Full reference:
 
 ## Result questions
 
-| Symptom                                                     | Explanation                                                                                                                                                                                                                    |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| An automation shows **Not parsed**                          | Its contents couldn't be read: managed package, Apex too large, or a pattern the scanner doesn't know. Check the notes on the automation.                                                                                      |
-| Apex writes marked **Likely**                               | Apex is scanned with patterns, not compiled. Dynamic `put()` calls and some trigger frameworks are noted rather than resolved.                                                                                                 |
-| A trigger's writes are on the before row, not the after row | Handler classes are placed by name: `...BeforeHandler` on the before row, `...AfterHandler` on the after row. Classes without Before or After in the name are treated as shared, and their writes are shown on the before row. |
-| Note: **DML on generic SObject variables**                  | A shared DML helper takes `List<SObject>`. The object it updates depends on the caller, so it is noted once per class.                                                                                                         |
-| A field shows as unknown                                    | The automation references a field that doesn't exist on the object, often dead code or a deleted field. Worth checking.                                                                                                        |
-| CASCADE_LOOP doesn't fire                                   | It needs a completed scan of the other object too. Scan both objects.                                                                                                                                                          |
-| A finding is a false positive                               | Click **Ignore**. It stays ignored on later scans.                                                                                                                                                                             |
-| An old scan disappeared                                     | Only the latest `Scans_Kept_Per_Object` scans (default 10) are kept per object.                                                                                                                                                |
+| Symptom                                                     | Explanation                                                                                                                                                                                                                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| An automation shows **Not parsed**                          | Its contents couldn't be read: managed package, Apex too large, or a pattern the scanner doesn't know. Check the notes on the automation.                                                                                            |
+| Apex writes marked **Likely**                               | Apex is scanned with patterns, not compiled. `put()` calls are resolved when the field name is a literal, a String constant or a field token; names computed at run time and some trigger frameworks are noted rather than resolved. |
+| Note: **Dynamic field write (put)**                         | The field name is computed at run time (a loop variable, a method call, a map lookup), so the field can't be known without running the code. The note lists each line and the expression used.                                       |
+| A trigger's writes are on the before row, not the after row | Handler classes are placed by name: `...BeforeHandler` on the before row, `...AfterHandler` on the after row. Classes without Before or After in the name are treated as shared, and their writes are shown on the before row.       |
+| Note: **DML on generic SObject variables**                  | A shared DML helper takes `List<SObject>`. The object it updates depends on the caller, so it is noted once per class.                                                                                                               |
+| A field shows as unknown                                    | The automation references a field that doesn't exist on the object, often dead code or a deleted field. Worth checking.                                                                                                              |
+| CASCADE_LOOP doesn't fire                                   | It needs a completed scan of the other object too. Scan both objects.                                                                                                                                                                |
+| A finding is a false positive                               | Click **Ignore**. It stays ignored on later scans.                                                                                                                                                                                   |
+| An old scan disappeared                                     | Only the latest `Scans_Kept_Per_Object` scans (default 10) are kept per object.                                                                                                                                                      |
 
 ## Still stuck?
 

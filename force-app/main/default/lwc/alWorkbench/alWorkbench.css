@@ -1,3 +1,8 @@
 .pre {
-    white-space: pre-wrap;
+  white-space: pre-wrap;
+}
+
+/* SLDS draws the ">" separator before each item; a plain-text item needs the spacing a link gets. */
+.crumb-current {
+  padding-left: 0.5rem;
 }
